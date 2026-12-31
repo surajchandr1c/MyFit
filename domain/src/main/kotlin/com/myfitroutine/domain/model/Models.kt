@@ -223,3 +223,38 @@ data class WorkoutTimerState(
     val isRunning: Boolean = false,
     val keepScreenAwake: Boolean = true
 )
+
+@Serializable
+data class AppRelease(
+    val versionName: String,
+    val versionCode: Int,
+    val downloadUrl: String,
+    val sha256Checksum: String,
+    val fileSizeBytes: Long,
+    val releaseNotes: String,
+    val isLatest: Boolean,
+    val publishedAt: String? = null
+)
+
+data class AppVersionInfo(
+    val versionName: String,
+    val versionCode: Int
+)
+
+data class AppUpdateState(
+    val currentVersionName: String = "1.0.0",
+    val currentVersionCode: Int = 1,
+    val latestRelease: AppRelease? = null,
+    val releaseHistory: List<AppRelease> = emptyList(),
+    val isChecking: Boolean = false,
+    val lastError: String? = null,
+    val lastSeenVersionCode: Int = 1
+) {
+    val hasUpdateAvailable: Boolean
+        get() = latestRelease != null && latestRelease.versionCode > currentVersionCode
+
+    val hasUnreadNotification: Boolean
+        get() = latestRelease != null &&
+            latestRelease.versionCode > currentVersionCode &&
+            latestRelease.versionCode > lastSeenVersionCode
+}

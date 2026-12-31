@@ -9,8 +9,10 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.myfitroutine.data.sync.CloudSyncWorker
+import com.myfitroutine.data.update.AppUpdateCheckWorker
 import com.myfitroutine.domain.repository.AlarmRepository
 import com.myfitroutine.domain.repository.AuthRepository
+import com.myfitroutine.domain.repository.UpdateRepository
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,7 @@ class MyFitApplication : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var alarmRepository: AlarmRepository
+    @Inject lateinit var updateRepository: UpdateRepository
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -39,9 +42,11 @@ class MyFitApplication : Application(), Configuration.Provider {
             runCatching {
                 authRepository.ensureInitialized()
                 alarmRepository.rescheduleAll()
+                updateRepository.checkForUpdates(notifyIfNew = true)
             }
         }
         schedulePeriodicCloudSync()
+        schedulePeriodicUpdateChecks()
     }
 
     private fun schedulePeriodicCloudSync() {
@@ -54,6 +59,22 @@ class MyFitApplication : Application(), Configuration.Provider {
         runCatching {
             WorkManager.getInstance(this).enqueueUniquePeriodicWork(
                 "myfit_cloud_sync",
+                ExistingPeriodicWorkPolicy.KEEP,
+                request
+            )
+        }
+    }
+
+    private fun schedulePeriodicUpdateChecks() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<AppUpdateCheckWorker>(12, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
+        runCatching {
+            WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+                "myfit_app_update_check",
                 ExistingPeriodicWorkPolicy.KEEP,
                 request
             )

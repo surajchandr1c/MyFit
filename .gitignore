@@ -1,26 +1,52 @@
+# --- IDE & OS ---
+.idea/
+.vscode/
+!.vscode/extensions.json
 *.iml
-*.md
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.bak
+*.tmp
+*.log
+
+# --- Android / Gradle / Kotlin ---
 .gradle/
 .kotlin/
-/local.properties
-/.idea/
-.DS_Store
 build/
-*.tsbuildinfo
 captures/
 .externalNativeBuild/
 .cxx/
+local.properties
 *.apk
 !website/public/downloads/
 !website/public/downloads/*.apk
 *.aab
+*.ap_
+*.dex
+
+# --- Signing & Secrets (NEVER COMMIT) ---
+keystore/
 *.jks
 *.keystore
 keystore.properties
 .env
-.env.local
-.env.production
+.env.*
+!.env.example
+*.pem
+*.p12
+
+# --- Supabase CLI ---
+supabase/.temp/
+supabase/.branches/
+
+# --- Node / Next.js Website ---
 node_modules/
+website/node_modules/
 website/.next/
 website/out/
 website/.turbo/
+website/.vercel/
+*.tsbuildinfo
+coverage/

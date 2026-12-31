@@ -1,11 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-
-export function getSupabaseServerConfig() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY;
-  return { url, key };
-}
+import { getSupabaseServerEnv } from "@/utils/supabase/serverEnv";
 
 export function isSecureCookieContext(request?: Request): boolean {
   if (request) {
@@ -20,9 +15,9 @@ export const createClient = (
   cookieStore: Awaited<ReturnType<typeof cookies>>,
   options?: { secure?: boolean }
 ) => {
-  const { url, key } = getSupabaseServerConfig();
+  const { url, publishableKey } = getSupabaseServerEnv();
   const secureCookie = options?.secure ?? isSecureCookieContext();
-  return createServerClient(url!, key!, {
+  return createServerClient(url!, publishableKey!, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
