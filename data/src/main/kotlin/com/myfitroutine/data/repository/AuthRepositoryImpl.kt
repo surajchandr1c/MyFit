@@ -1,15 +1,21 @@
 package com.myfitroutine.data.repository
 
+import androidx.room.withTransaction
 import com.myfitroutine.core.common.AppConstants
 import com.myfitroutine.core.common.AppResult
+import com.myfitroutine.core.common.LibraryCategoryIndex
 import com.myfitroutine.core.common.ValidationUtils
+import com.myfitroutine.core.database.MyFitDatabase
 import com.myfitroutine.core.database.dao.AlarmDao
 import com.myfitroutine.core.database.dao.ExerciseDao
 import com.myfitroutine.core.database.dao.ProgressDao
 import com.myfitroutine.core.database.dao.UserProfileDao
 import com.myfitroutine.core.database.dao.WorkoutDao
 import com.myfitroutine.core.database.entity.UserProfileEntity
+import com.myfitroutine.core.database.seed.BackSyncPlanner
+import com.myfitroutine.core.database.seed.ChestSyncPlanner
 import com.myfitroutine.core.database.seed.DefaultSeedData
+import com.myfitroutine.core.database.seed.ShoulderSyncPlanner
 import com.myfitroutine.core.network.CloudProfileDto
 import com.myfitroutine.core.network.CloudWorkoutSessionDto
 import com.myfitroutine.core.network.SupabaseClient
@@ -30,6 +36,7 @@ import javax.inject.Singleton
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthRepositoryImpl @Inject constructor(
+    private val database: MyFitDatabase,
     private val sessionManager: SessionManager,
     private val userProfileDao: UserProfileDao,
     private val exerciseDao: ExerciseDao,
@@ -55,9 +62,7 @@ class AuthRepositoryImpl @Inject constructor(
         }
 
     override suspend fun ensureInitialized() {
-        if (exerciseDao.countBuiltIn() == 0) {
-            exerciseDao.insertAll(DefaultSeedData.builtInExercises())
-        }
+        syncBuiltInExercisesIdempotent()
         val uid = sessionManager.activeUserId.value
         if (sessionManager.isSignedIn.value) {
             ensureUserSeeded(
@@ -66,6 +71,87 @@ class AuthRepositoryImpl @Inject constructor(
                 displayName = "Athlete",
                 isGuest = uid == AppConstants.GUEST_USER_ID
             )
+        }
+    }
+
+    /**
+     * Transactional, idempotent built-in exercise sync with strict Chest duplicate prevention.
+     * - Consolidates any duplicate non-custom Chest rows after migrating routine_exercises references.
+     * - Inserts only missing canonical exercises (preserves existing rows & custom exercises).
+     * - Leaves all other muscle groups completely unchanged when already seeded.
+     */
+    private suspend fun syncBuiltInExercisesIdempotent() {
+        database.withTransaction {
+            val allBuiltIn = DefaultSeedData.builtInExercises()
+            if (exerciseDao.countBuiltIn() == 0) {
+                exerciseDao.insertAll(allBuiltIn)
+                return@withTransaction
+            }
+
+            // Ensure only genuinely missing other-group built-ins are added (never overwrite or duplicate)
+            val allExistingBefore = exerciseDao.getAllExercises()
+            val existingIds = allExistingBefore.map { it.id }.toSet()
+            val existingOtherKeys = allExistingBefore
+                .filter { !it.isCustom }
+                .map { "${it.muscleGroup.lowercase()}_${LibraryCategoryIndex.normalizeSimple(it.name)}" }
+                .toSet()
+            val missingOther = allBuiltIn.filter {
+                it.muscleGroup != "Chest" &&
+                    it.muscleGroup != "Back" &&
+                    it.muscleGroup != "Shoulders" &&
+                    it.id !in existingIds &&
+                    "${it.muscleGroup.lowercase()}_${LibraryCategoryIndex.normalizeSimple(it.name)}" !in existingOtherKeys
+            }
+            if (missingOther.isNotEmpty()) {
+                exerciseDao.insertAll(missingOther)
+            }
+
+            // Strict Chest duplicate consolidation + missing-only insertion
+            val canonicalChest = allBuiltIn.filter { it.muscleGroup == "Chest" }
+            val existingChest = exerciseDao.getAllChestExercises()
+            val chestPlan = ChestSyncPlanner.computeChestSyncPlan(existingChest, canonicalChest)
+
+            chestPlan.duplicateMappings.forEach { (dupId, canonicalId) ->
+                workoutDao.replaceExerciseIdReferences(duplicateId = dupId, canonicalId = canonicalId)
+            }
+            chestPlan.idsToDelete.forEach { dupId ->
+                exerciseDao.deleteBuiltInById(dupId)
+            }
+            if (chestPlan.toInsert.isNotEmpty()) {
+                exerciseDao.insertAll(chestPlan.toInsert)
+            }
+
+            // Strict cross-category Back duplicate consolidation + missing-only insertion
+            // (reuses ex_rdl from Legs and ex_rear_delt_fly from Shoulders without duplicating)
+            val canonicalBack = allBuiltIn.filter { it.muscleGroup == "Back" }
+            val allExisting = exerciseDao.getAllExercises()
+            val backPlan = BackSyncPlanner.computeBackSyncPlan(allExisting, canonicalBack)
+
+            backPlan.duplicateMappings.forEach { (dupId, canonicalId) ->
+                workoutDao.replaceExerciseIdReferences(duplicateId = dupId, canonicalId = canonicalId)
+            }
+            backPlan.idsToDelete.forEach { dupId ->
+                exerciseDao.deleteBuiltInById(dupId)
+            }
+            if (backPlan.toInsert.isNotEmpty()) {
+                exerciseDao.insertAll(backPlan.toInsert)
+            }
+
+            // Strict cross-category Shoulder duplicate consolidation + missing-only insertion
+            // (reuses 6 canonical records from Back without duplicating DB rows)
+            val canonicalShoulders = allBuiltIn.filter { it.muscleGroup == "Shoulders" }
+            val allAfterBack = exerciseDao.getAllExercises()
+            val shoulderPlan = ShoulderSyncPlanner.computeShoulderSyncPlan(allAfterBack, canonicalShoulders)
+
+            shoulderPlan.duplicateMappings.forEach { (dupId, canonicalId) ->
+                workoutDao.replaceExerciseIdReferences(duplicateId = dupId, canonicalId = canonicalId)
+            }
+            shoulderPlan.idsToDelete.forEach { dupId ->
+                exerciseDao.deleteBuiltInById(dupId)
+            }
+            if (shoulderPlan.toInsert.isNotEmpty()) {
+                exerciseDao.insertAll(shoulderPlan.toInsert)
+            }
         }
     }
 
@@ -115,8 +201,11 @@ class AuthRepositoryImpl @Inject constructor(
     private fun localUserIdFor(email: String): String =
         "local_${UUID.nameUUIDFromBytes(email.trim().lowercase().toByteArray())}"
 
-    override suspend fun signUp(email: String, password: String, displayName: String): AppResult<UserProfile> {
+    override suspend fun signUp(email: String, password: String, displayName: String, age: Int?): AppResult<UserProfile> {
         ValidationUtils.validateAuthInput(email, password)?.let { return AppResult.Error(it) }
+        if (age != null && age !in 10..120) {
+            return AppResult.Error("Enter a valid age between 10 and 120.")
+        }
         val cleanEmail = email.trim().lowercase()
         val cleanName = displayName.trim().ifEmpty { cleanEmail.substringBefore("@") }
 
@@ -166,13 +255,35 @@ class AuthRepositoryImpl @Inject constructor(
             sessionManager.saveLocalCredential(cleanEmail, password)
         }
 
-        if (exerciseDao.countBuiltIn() == 0) {
-            exerciseDao.insertAll(DefaultSeedData.builtInExercises())
-        }
+        syncBuiltInExercisesIdempotent()
         ensureUserSeeded(userId, cleanEmail, cleanName, isGuest = !cloudUsed && !supabaseClient.isConfigured)
-        sessionManager.setActiveSignedInUser(userId)
-        val profile = userProfileDao.getProfile(userId)?.toDomain()
+        val seeded = userProfileDao.getProfile(userId)
             ?: return AppResult.Error("Failed to initialize profile.")
+        val profile = if (age != null) {
+            val updated = seeded.toDomain().copy(age = age, updatedAt = System.currentTimeMillis())
+            userProfileDao.upsert(updated.toEntity())
+            val token = sessionManager.accessToken
+            if (cloudUsed && supabaseClient.isConfigured && !token.isNullOrBlank()) {
+                supabaseClient.upsertProfile(
+                    token,
+                    CloudProfileDto(
+                        id = updated.userId,
+                        email = updated.email,
+                        displayName = updated.displayName,
+                        age = updated.age,
+                        heightCm = updated.heightCm,
+                        weightKg = updated.weightKg,
+                        fitnessGoal = updated.fitnessGoal,
+                        experienceLevel = updated.experienceLevel,
+                        updatedAt = updated.updatedAt
+                    )
+                )
+            }
+            updated
+        } else {
+            seeded.toDomain()
+        }
+        sessionManager.setActiveSignedInUser(userId)
         return AppResult.Success(profile)
     }
 

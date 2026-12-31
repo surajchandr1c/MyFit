@@ -21,7 +21,7 @@ interface AuthRepository {
     suspend fun currentUserId(): String
     fun observeProfile(): Flow<UserProfile?>
     suspend fun ensureInitialized()
-    suspend fun signUp(email: String, password: String, displayName: String): AppResult<UserProfile>
+    suspend fun signUp(email: String, password: String, displayName: String, age: Int? = null): AppResult<UserProfile>
     suspend fun signIn(email: String, password: String): AppResult<UserProfile>
     suspend fun continueAsGuest(): AppResult<UserProfile>
     suspend fun sendPasswordReset(email: String): AppResult<Unit>
@@ -42,6 +42,7 @@ interface WorkoutRepository {
     suspend fun toggleExerciseCompletion(id: String, completed: Boolean)
     suspend fun addExerciseFromLibrary(dayOfWeek: Int, exercise: Exercise, sets: Int = 3, reps: String = "10", weightKg: Double = 0.0, restSeconds: Int = 75)
     suspend fun resetDayCompletions(workoutDayId: String)
+    suspend fun resetDayToDefault(dayOfWeek: Int)
     suspend fun resetRoutineToDefault()
     suspend fun completeWorkoutSession(workoutDay: WorkoutDay, durationSeconds: Int, notes: String = ""): WorkoutSession
 }

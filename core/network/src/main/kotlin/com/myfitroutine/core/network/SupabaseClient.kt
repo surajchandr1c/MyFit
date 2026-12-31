@@ -135,6 +135,30 @@ class SupabaseClient @Inject constructor(
             }.getOrElse { AppResult.Error(it.message ?: "Network error", it) }
         }
 
+    /**
+     * Fetches admin broadcast notifications ('all') and targeted messages visible to the signed-in user
+     * via Supabase Row Level Security.
+     */
+    suspend fun fetchNotifications(accessToken: String? = null, limit: Int = 20): AppResult<List<AppNotificationDto>> =
+        withContext(Dispatchers.IO) {
+            requireConfigured()?.let { return@withContext it }
+            runCatching {
+                val safeLimit = limit.coerceIn(1, 50)
+                val builder = Request.Builder()
+                    .url("$baseUrl/rest/v1/app_notifications?select=id,title,message,category,target_type,created_at&order=created_at.desc&limit=$safeLimit")
+                    .addHeader("apikey", anonKey)
+                if (!accessToken.isNullOrBlank()) {
+                    builder.addHeader("Authorization", "Bearer $accessToken")
+                }
+                httpClient.newCall(builder.get().build()).execute().use { res ->
+                    if (!res.isSuccessful) return@use AppResult.Error("Failed to fetch notifications (${res.code}).", statusCode = res.code)
+                    val body = res.body?.string().orEmpty()
+                    val list = json.decodeFromString<List<AppNotificationDto>>(body)
+                    AppResult.Success(list)
+                }
+            }.getOrElse { AppResult.Error(it.message ?: "Network error", it) }
+        }
+
     suspend fun deleteAccountData(accessToken: String, userId: String): AppResult<Unit> =
         withContext(Dispatchers.IO) {
             requireConfigured()?.let { return@withContext it }

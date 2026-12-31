@@ -28,9 +28,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,6 +122,7 @@ import com.myfitroutine.feature.boxing.BoxingScreen
 import com.myfitroutine.feature.dashboard.DashboardScreen
 import com.myfitroutine.feature.exercises.ExerciseLibraryScreen
 import com.myfitroutine.feature.profile.AuthScreen
+import com.myfitroutine.feature.profile.BodyMetricsScreen
 import com.myfitroutine.feature.profile.ProfileScreen
 import com.myfitroutine.feature.progress.ProgressScreen
 import com.myfitroutine.feature.timer.WorkoutTimerScreen
@@ -169,6 +173,7 @@ class MainViewModel @Inject constructor(
 ) : ViewModel() {
     val darkMode = settingsRepository.settings.map { it.darkMode }
     val isSignedIn = authRepository.isSignedIn
+    val profile = authRepository.observeProfile()
     val boxingState = boxingTimerEngine.state
     val workoutTimerState = workoutTimerEngine.state
     val updateState = updateRepository.state
@@ -212,6 +217,7 @@ class MainActivity : ComponentActivity() {
             val vm: MainViewModel = hiltViewModel()
             val darkTheme by vm.darkMode.collectAsStateWithLifecycle(initialValue = true)
             val isSignedIn by vm.isSignedIn.collectAsStateWithLifecycle(initialValue = false)
+            val profile by vm.profile.collectAsStateWithLifecycle(initialValue = null)
             var showSplash by remember { mutableStateOf(true) }
             val openDay by launchWorkoutDay
             val openTimerRoute by launchTimerRoute
@@ -224,10 +230,15 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightNavigationBars = !darkTheme
             }
 
+            val needsBodyMetrics = profile != null &&
+                (profile!!.heightCm == null || profile!!.heightCm!! <= 0.0 ||
+                    profile!!.weightKg == null || profile!!.weightKg!! <= 0.0)
+
             MyFitRoutineTheme(darkTheme = darkTheme) {
                 val screenKey = when {
                     showSplash -> "splash"
                     !isSignedIn -> "auth"
+                    needsBodyMetrics -> "metrics"
                     else -> "main"
                 }
                 AnimatedContent(
@@ -242,6 +253,7 @@ class MainActivity : ComponentActivity() {
                     when (target) {
                         "splash" -> MyFitSplashScreen(onFinished = { showSplash = false })
                         "auth" -> AuthScreen()
+                        "metrics" -> BodyMetricsScreen()
                         else -> MyFitNavHost(
                             vm = vm,
                             initialAlarmDay = openDay,
@@ -360,34 +372,64 @@ private fun MyFitNavHost(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (showBottomBar) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 0.dp
-                ) {
-                    bottomTabs.forEach { tab ->
-                        val selected = currentRoute == tab.route.path
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route.path) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = FitGreen,
-                                selectedTextColor = FitGreen,
-                                indicatorColor = FitGreen.copy(alpha = 0.14f),
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (showBottomBar) {
+                    NavigationBar(
+                        containerColor = Color.Transparent,
+                        tonalElevation = 0.dp,
+                        windowInsets = WindowInsets(0, 0, 0, 0)
+                    ) {
+                        bottomTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route.path
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route.path) {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = {
+                                    Text(
+                                        tab.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = FitGreen,
+                                    selectedTextColor = FitGreen,
+                                    indicatorColor = FitGreen.copy(alpha = 0.14f),
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             )
-                        )
+                        }
                     }
                 }
+                Text(
+                    text = "chandr1c",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 2.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (showBottomBar) 0.dp else 4.dp, bottom = 4.dp)
+                )
             }
         }
     ) { innerPadding ->
@@ -460,12 +502,14 @@ private fun MyFitNavHost(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = FitGreen, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(10.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Update v${rel.versionName} Available",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = FitGreen
+                                    color = FitGreen,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Tap to see new features, bug fixes & update",
@@ -476,6 +520,7 @@ private fun MyFitNavHost(
                                 )
                             }
                         }
+                        Spacer(Modifier.width(8.dp))
                         FitPillBadge("UPDATE", color = FitOrange)
                     }
                 }
@@ -595,11 +640,18 @@ private fun UpdatesCenterDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = FitGreen)
                     Spacer(Modifier.width(8.dp))
-                    Text("Updates & What's New", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Updates & What's New",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+                Spacer(Modifier.width(8.dp))
                 if (state.isChecking) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), color = FitGreen, strokeWidth = 2.dp)
                 } else {
@@ -662,6 +714,44 @@ private fun UpdatesCenterDialog(
                     }
                 }
 
+                if (state.notifications.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Messages & Announcements", style = MaterialTheme.typography.labelLarge, color = FitGreen)
+                    state.notifications.forEach { msg ->
+                        FitCard(
+                            containerColor = if (msg.targetType == "selected") FitOrange.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            borderColor = (if (msg.targetType == "selected") FitOrange else FitGreen).copy(alpha = 0.35f)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FitPillBadge(
+                                    text = if (msg.targetType == "selected") "FOR YOU" else msg.category.uppercase(),
+                                    color = if (msg.targetType == "selected") FitOrange else FitGreen,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = msg.createdAt?.take(10) ?: "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(msg.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = msg.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
                 if (state.releaseHistory.isNotEmpty()) {
                     HorizontalDivider()
                     Text("Release History", style = MaterialTheme.typography.labelLarge, color = FitOrange)
@@ -671,8 +761,9 @@ private fun UpdatesCenterDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("v${rel.versionName}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                                Text(rel.publishedAt?.take(10) ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("v${rel.versionName}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(8.dp))
+                                Text(rel.publishedAt?.take(10) ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                             }
                             Text(
                                 text = rel.releaseNotes.ifBlank { "Bug fixes and improvements." },
@@ -794,10 +885,13 @@ private fun ActiveTimerBanner(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 20.sp
                     ),
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
+        Spacer(Modifier.width(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onTogglePause, modifier = Modifier.size(38.dp)) {
                 Icon(

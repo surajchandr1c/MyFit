@@ -114,6 +114,22 @@ class WorkoutRepositoryImpl @Inject constructor(
         workoutDao.resetDayCompletions(sessionManager.activeUserId.value, workoutDayId)
     }
 
+    override suspend fun resetDayToDefault(dayOfWeek: Int) {
+        val uid = sessionManager.activeUserId.value
+        val defaultDay = DefaultSeedData.defaultWorkoutDays(uid).firstOrNull { it.dayOfWeek == dayOfWeek } ?: return
+        val defaultExercises = DefaultSeedData.defaultRoutineExercises(uid).filter { it.workoutDayId == defaultDay.id }
+        val existingDay = workoutDao.getWorkoutDay(uid, dayOfWeek)
+        if (existingDay != null) {
+            workoutDao.getExercisesForDay(uid, existingDay.id).forEach {
+                workoutDao.deleteRoutineExercise(uid, it.id)
+            }
+        }
+        workoutDao.insertWorkoutDays(listOf(defaultDay))
+        if (defaultExercises.isNotEmpty()) {
+            workoutDao.insertRoutineExercises(defaultExercises)
+        }
+    }
+
     override suspend fun resetRoutineToDefault() {
         val uid = sessionManager.activeUserId.value
         workoutDao.deleteAllRoutineExercisesForUser(uid)

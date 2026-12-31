@@ -101,38 +101,38 @@ async function getReleases(): Promise<ReleasesData> {
 const features = [
   {
     icon: Dumbbell,
-    title: "6-Day Muscle-Building Split",
-    desc: "Push A, Pull A, Legs A, Push B (exact preset), Pull B, Legs B & Sunday Rest Day — editable per user.",
+    title: "379+ Exercise Library & 6-Day Split",
+    desc: "Push A/B, Pull A/B, Legs A/B & Rest Day — edit plans, create custom exercises, reset to default anytime & browse 10 duplicate-free muscle tabs.",
     accent: "text-fitgreen",
   },
   {
     icon: Timer,
     title: "Pro Boxing Round Timer",
-    desc: "Beginner, Standard, Advanced & Custom presets with bell start/end, 10s warning clapper & screen-off accuracy.",
+    desc: "Beginner, Standard, Advanced & Custom presets with bell start/end, 10s warning clapper, pinned live banner & screen-off accuracy.",
     accent: "text-fitorange",
   },
   {
     icon: AlarmClock,
-    title: "Smart Workout Alarms",
-    desc: "Individual daily schedules, snooze/dismiss notifications, custom sounds, reboot recovery & timezone safety.",
+    title: "Radial Arc Workout Alarms",
+    desc: "Spin-wheel dual-ring hour/minute picker with haptics, multi-day repeat, custom sounds, snooze/dismiss & reboot recovery.",
     accent: "text-fitgreen",
   },
   {
     icon: Volume2,
-    title: "Complete Sound System",
-    desc: "12 built-in sounds, master volume, per-cue toggles, custom audio file picker, vibration & background workout beat.",
+    title: "Updates & Admin Notifications",
+    desc: "Built-in bell notification center for new features, bug fixes, custom announcements & one-tap APK update alerts.",
     accent: "text-fitorange",
   },
   {
     icon: TrendingUp,
-    title: "Progress & PR Analytics",
-    desc: "Weekly/monthly bar charts, 28-day workout calendar, streaks, total volume, body weight log & personal records.",
+    title: "Gender-Aware BMI & Progress",
+    desc: "Weight (kg/lbs), height (cm/ft-in), Male/Female BMI verdict, estimated body fat %, charts, streaks & PR tracking.",
     accent: "text-fitgreen",
   },
   {
     icon: WifiOff,
-    title: "Offline-First + Cloud Sync",
-    desc: "Powered by Room database for zero-latency offline workouts. Optional Supabase sync with strict RLS isolation.",
+    title: "Offline-First & Private Accounts",
+    desc: "Fast local Room database, bcrypt-hashed accounts, strict per-user data isolation & seamless progress tracking offline.",
     accent: "text-fitorange",
   },
 ];
@@ -217,7 +217,7 @@ export default async function HomePage() {
                   Download APK v{latest.versionName}
                 </a>
                 <div className="flex items-center justify-between text-xs text-slate-400 sm:block sm:text-left">
-                  <p className="font-semibold text-slate-200">Size: {latest.fileSizeLabel}</p>
+                  <p className="font-semibold text-slate-200">App Size: {latest.fileSizeLabel}</p>
                   <p>Released: {latest.releaseDate}</p>
                 </div>
               </div>

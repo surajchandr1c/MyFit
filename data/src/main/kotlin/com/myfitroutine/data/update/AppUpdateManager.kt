@@ -13,10 +13,14 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.myfitroutine.core.common.AppResult
+import com.myfitroutine.core.network.AppNotificationDto
 import com.myfitroutine.core.network.AppReleaseDto
 import com.myfitroutine.core.network.SupabaseClient
+import com.myfitroutine.data.local.SessionManager
+import com.myfitroutine.domain.model.AppNotification
 import com.myfitroutine.domain.model.AppRelease
 import com.myfitroutine.domain.model.AppUpdateState
 import com.myfitroutine.domain.model.AppVersionInfo
@@ -38,6 +42,7 @@ private val Context.updateDataStore: DataStore<Preferences> by preferencesDataSt
 class AppUpdateManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val supabaseClient: SupabaseClient,
+    private val sessionManager: SessionManager,
     private val versionInfo: AppVersionInfo,
     private val json: Json
 ) : UpdateRepository {
@@ -45,6 +50,9 @@ class AppUpdateManager @Inject constructor(
     private val lastNotifiedKey = intPreferencesKey("last_notified_version_code")
     private val lastSeenKey = intPreferencesKey("last_seen_version_code")
     private val cachedReleasesKey = stringPreferencesKey("cached_releases_json")
+    private val cachedNotifsKey = stringPreferencesKey("cached_notifications_json")
+    private val notifiedMsgIdsKey = stringSetPreferencesKey("notified_message_ids")
+    private val seenMsgIdsKey = stringSetPreferencesKey("seen_message_ids")
 
     private val _state = MutableStateFlow(
         AppUpdateState(
@@ -55,12 +63,46 @@ class AppUpdateManager @Inject constructor(
     override val state: StateFlow<AppUpdateState> = _state.asStateFlow()
 
     override suspend fun checkForUpdates(notifyIfNew: Boolean): AppResult<AppRelease?> {
-        // Hydrate cached state first for instant offline UI
         hydrateFromCache()
-
         _state.update { it.copy(isChecking = true, lastError = null) }
 
         val res = supabaseClient.fetchRecentReleases(limit = 10)
+        // Fetch admin broadcast & targeted messages in parallel flow (non-fatal if table empty/unreachable)
+        val notifRes = supabaseClient.fetchNotifications(
+            accessToken = sessionManager.accessToken,
+            limit = 20
+        )
+        if (notifRes is AppResult.Success) {
+            val incoming = notifRes.data.map { it.toDomain() }
+            val prefs = context.updateDataStore.data.first()
+            val notifiedIds = prefs[notifiedMsgIdsKey] ?: emptySet()
+            val seenIds = prefs[seenMsgIdsKey] ?: emptySet()
+
+            context.updateDataStore.edit { p ->
+                p[cachedNotifsKey] = json.encodeToString(incoming)
+            }
+
+            _state.update {
+                it.copy(
+                    notifications = incoming,
+                    seenNotificationIds = seenIds
+                )
+            }
+
+            if (notifyIfNew) {
+                val brandNew = incoming.filter { it.id !in notifiedIds }
+                if (brandNew.isNotEmpty()) {
+                    // Post notification for up to the 3 newest unread admin announcements
+                    brandNew.take(3).forEachIndexed { idx, msg ->
+                        postAdminMessageNotification(msg, NOTIFICATION_MSG_BASE_ID + idx)
+                    }
+                    context.updateDataStore.edit { p ->
+                        p[notifiedMsgIdsKey] = notifiedIds + brandNew.map { it.id }
+                    }
+                }
+            }
+        }
+
         return when (res) {
             is AppResult.Error -> {
                 _state.update { it.copy(isChecking = false, lastError = res.message) }
@@ -70,7 +112,6 @@ class AppUpdateManager @Inject constructor(
                 val releases = res.data.map { it.toDomain() }
                 val latest = releases.firstOrNull { it.isLatest } ?: releases.firstOrNull()
 
-                // Persist release history for offline viewing
                 context.updateDataStore.edit { prefs ->
                     prefs[cachedReleasesKey] = json.encodeToString(releases)
                 }
@@ -104,30 +145,77 @@ class AppUpdateManager @Inject constructor(
     }
 
     override suspend fun markUpdatesSeen() {
-        val targetCode = _state.value.latestRelease?.versionCode ?: versionInfo.versionCode
+        val current = _state.value
+        val targetCode = current.latestRelease?.versionCode ?: versionInfo.versionCode
+        val allMsgIds = current.notifications.map { it.id }.toSet()
         context.updateDataStore.edit { prefs ->
             prefs[lastSeenKey] = maxOf(prefs[lastSeenKey] ?: versionInfo.versionCode, targetCode)
+            if (allMsgIds.isNotEmpty()) {
+                prefs[seenMsgIdsKey] = (prefs[seenMsgIdsKey] ?: emptySet()) + allMsgIds
+            }
         }
         _state.update {
-            it.copy(lastSeenVersionCode = maxOf(it.lastSeenVersionCode, targetCode))
+            it.copy(
+                lastSeenVersionCode = maxOf(it.lastSeenVersionCode, targetCode),
+                seenNotificationIds = it.seenNotificationIds + allMsgIds
+            )
         }
     }
 
     private suspend fun hydrateFromCache() {
         val prefs = context.updateDataStore.data.first()
         val cachedRaw = prefs[cachedReleasesKey]
+        val cachedNotifsRaw = prefs[cachedNotifsKey]
         val lastSeen = prefs[lastSeenKey] ?: versionInfo.versionCode
+        val seenIds = prefs[seenMsgIdsKey] ?: emptySet()
+
         val cached = if (!cachedRaw.isNullOrBlank()) {
             runCatching { json.decodeFromString<List<AppRelease>>(cachedRaw) }.getOrDefault(emptyList())
         } else emptyList()
+        val cachedNotifs = if (!cachedNotifsRaw.isNullOrBlank()) {
+            runCatching { json.decodeFromString<List<AppNotification>>(cachedNotifsRaw) }.getOrDefault(emptyList())
+        } else emptyList()
+
         val latest = cached.firstOrNull { it.isLatest } ?: cached.firstOrNull()
         _state.update {
             it.copy(
                 latestRelease = it.latestRelease ?: latest,
                 releaseHistory = it.releaseHistory.ifEmpty { cached },
+                notifications = it.notifications.ifEmpty { cachedNotifs },
+                seenNotificationIds = seenIds,
                 lastSeenVersionCode = lastSeen
             )
         }
+    }
+
+    private fun postAdminMessageNotification(msg: AppNotification, notifId: Int) {
+        ensureChannel()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val openAppIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_UPDATES, true)
+        }
+        val openAppPending = openAppIntent?.let {
+            PendingIntent.getActivity(
+                context,
+                notifId,
+                it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(msg.title)
+            .setContentText(msg.message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(msg.message))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(openAppPending)
+            .build()
+
+        runCatching { nm.notify(notifId, notification) }
     }
 
     private fun postUpdateNotification(release: AppRelease) {
@@ -186,10 +274,10 @@ class AppUpdateManager @Inject constructor(
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "App Updates & New Features",
+                "App Updates & Announcements",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Notifies you when new MyFit features, bug fixes, or APK updates are released."
+                description = "Notifies you about new MyFit features, bug fixes, APK updates, and admin announcements."
             }
             nm.createNotificationChannel(ch)
         }
@@ -206,9 +294,19 @@ class AppUpdateManager @Inject constructor(
         publishedAt = publishedAt
     )
 
+    private fun AppNotificationDto.toDomain() = AppNotification(
+        id = id,
+        title = title,
+        message = message,
+        category = category,
+        targetType = targetType,
+        createdAt = createdAt
+    )
+
     companion object {
         const val CHANNEL_ID = "myfit_updates_channel"
         const val NOTIFICATION_ID = 8201
+        const val NOTIFICATION_MSG_BASE_ID = 8210
         const val EXTRA_OPEN_UPDATES = "extra_open_updates"
 
         fun shouldNotifyForUpdate(
