@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+.turbo/
+.vercel/
+
+# Environment variables & secrets (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+
+# Debug & type caches
+*.log
+*.tsbuildinfo
+coverage/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/

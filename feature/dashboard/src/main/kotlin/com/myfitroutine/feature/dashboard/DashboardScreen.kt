@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.SportsMma
@@ -131,6 +132,8 @@ fun DashboardScreen(
     onOpenAlarms: () -> Unit,
     onOpenExercises: () -> Unit,
     onOpenProgress: () -> Unit,
+    onOpenUpdates: () -> Unit = {},
+    hasUnreadUpdates: Boolean = false,
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -177,21 +180,49 @@ fun DashboardScreen(
                         )
                     }
                 }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        .clickable { onOpenAlarms() }
-                ) {
-                    Icon(
-                        Icons.Rounded.Alarm,
-                        contentDescription = "Alarms",
-                        tint = FitOrange,
-                        modifier = Modifier.size(22.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            .clickable { onOpenUpdates() }
+                    ) {
+                        Icon(
+                            Icons.Rounded.Notifications,
+                            contentDescription = "Updates & Notifications",
+                            tint = if (hasUnreadUpdates) FitGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        if (hasUnreadUpdates) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(FitOrange)
+                            )
+                        }
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            .clickable { onOpenAlarms() }
+                    ) {
+                        Icon(
+                            Icons.Rounded.Alarm,
+                            contentDescription = "Alarms",
+                            tint = FitOrange,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
         }

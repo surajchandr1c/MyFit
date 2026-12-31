@@ -6,11 +6,13 @@ import com.myfitroutine.data.repository.ExerciseRepositoryImpl
 import com.myfitroutine.data.repository.ProgressRepositoryImpl
 import com.myfitroutine.data.repository.SettingsRepositoryImpl
 import com.myfitroutine.data.repository.WorkoutRepositoryImpl
+import com.myfitroutine.data.update.AppUpdateManager
 import com.myfitroutine.domain.repository.AlarmRepository
 import com.myfitroutine.domain.repository.AuthRepository
 import com.myfitroutine.domain.repository.ExerciseRepository
 import com.myfitroutine.domain.repository.ProgressRepository
 import com.myfitroutine.domain.repository.SettingsRepository
+import com.myfitroutine.domain.repository.UpdateRepository
 import com.myfitroutine.domain.repository.WorkoutRepository
 import dagger.Binds
 import dagger.Module
@@ -27,4 +29,5 @@ abstract class RepositoryModule {
     @Binds @Singleton abstract fun bindProgressRepository(impl: ProgressRepositoryImpl): ProgressRepository
     @Binds @Singleton abstract fun bindAlarmRepository(impl: AlarmRepositoryImpl): AlarmRepository
     @Binds @Singleton abstract fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
+    @Binds @Singleton abstract fun bindUpdateRepository(impl: AppUpdateManager): UpdateRepository
 }

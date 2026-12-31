@@ -76,3 +76,9 @@ interface SettingsRepository {
     suspend fun updateCloudSyncEnabled(enabled: Boolean)
     suspend fun updateSoundSettings(soundSettings: SoundSettings)
 }
+
+interface UpdateRepository {
+    val state: Flow<com.myfitroutine.domain.model.AppUpdateState>
+    suspend fun checkForUpdates(notifyIfNew: Boolean = true): AppResult<com.myfitroutine.domain.model.AppRelease?>
+    suspend fun markUpdatesSeen()
+}

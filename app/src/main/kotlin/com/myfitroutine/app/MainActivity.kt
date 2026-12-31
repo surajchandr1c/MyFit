@@ -13,13 +13,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,21 +29,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SportsMma
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +62,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -76,12 +87,16 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.myfitroutine.core.common.TimeUtils
+import com.myfitroutine.core.designsystem.components.FitCard
+import com.myfitroutine.core.designsystem.components.FitPillBadge
+import com.myfitroutine.core.designsystem.components.FitPrimaryButton
 import com.myfitroutine.core.designsystem.theme.FitAmber
 import com.myfitroutine.core.designsystem.theme.FitGreen
 import com.myfitroutine.core.designsystem.theme.FitOrange
@@ -90,12 +105,15 @@ import com.myfitroutine.data.alarm.AlarmScheduler
 import com.myfitroutine.data.timer.BoxingTimerEngine
 import com.myfitroutine.data.timer.TimerForegroundService
 import com.myfitroutine.data.timer.WorkoutTimerEngine
+import com.myfitroutine.data.update.AppUpdateManager
+import com.myfitroutine.domain.model.AppUpdateState
 import com.myfitroutine.domain.model.BoxingPhase
 import com.myfitroutine.domain.model.BoxingTimerState
 import com.myfitroutine.domain.model.WorkoutTimerPhase
 import com.myfitroutine.domain.model.WorkoutTimerState
 import com.myfitroutine.domain.repository.AuthRepository
 import com.myfitroutine.domain.repository.SettingsRepository
+import com.myfitroutine.domain.repository.UpdateRepository
 import com.myfitroutine.feature.alarms.AlarmsScreen
 import com.myfitroutine.feature.boxing.BoxingScreen
 import com.myfitroutine.feature.dashboard.DashboardScreen
@@ -108,6 +126,7 @@ import com.myfitroutine.feature.workout.WorkoutScreen
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed class Route(val path: String) {
@@ -145,12 +164,14 @@ class MainViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     authRepository: AuthRepository,
     private val boxingTimerEngine: BoxingTimerEngine,
-    private val workoutTimerEngine: WorkoutTimerEngine
+    private val workoutTimerEngine: WorkoutTimerEngine,
+    private val updateRepository: UpdateRepository
 ) : ViewModel() {
     val darkMode = settingsRepository.settings.map { it.darkMode }
     val isSignedIn = authRepository.isSignedIn
     val boxingState = boxingTimerEngine.state
     val workoutTimerState = workoutTimerEngine.state
+    val updateState = updateRepository.state
 
     fun toggleBoxingPause() {
         if (boxingState.value.isRunning) boxingTimerEngine.pause()
@@ -165,6 +186,14 @@ class MainViewModel @Inject constructor(
     }
 
     fun stopWorkoutTimer() = workoutTimerEngine.restart()
+
+    fun checkForUpdates() {
+        viewModelScope.launch { updateRepository.checkForUpdates(notifyIfNew = false) }
+    }
+
+    fun markUpdatesSeen() {
+        viewModelScope.launch { updateRepository.markUpdatesSeen() }
+    }
 }
 
 @AndroidEntryPoint
@@ -172,6 +201,7 @@ class MainActivity : ComponentActivity() {
 
     private var launchWorkoutDay = mutableStateOf<Int?>(null)
     private var launchTimerRoute = mutableStateOf<String?>(null)
+    private var openUpdatesFromNotif = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -185,6 +215,7 @@ class MainActivity : ComponentActivity() {
             var showSplash by remember { mutableStateOf(true) }
             val openDay by launchWorkoutDay
             val openTimerRoute by launchTimerRoute
+            val openUpdates by openUpdatesFromNotif
             val view = LocalView.current
 
             SideEffect {
@@ -215,8 +246,10 @@ class MainActivity : ComponentActivity() {
                             vm = vm,
                             initialAlarmDay = openDay,
                             initialTimerRoute = openTimerRoute,
+                            openUpdatesSignal = openUpdates,
                             onConsumeAlarmDay = { launchWorkoutDay.value = null },
-                            onConsumeTimerRoute = { launchTimerRoute.value = null }
+                            onConsumeTimerRoute = { launchTimerRoute.value = null },
+                            onConsumeOpenUpdates = { openUpdatesFromNotif.value = false }
                         )
                     }
                 }
@@ -238,6 +271,9 @@ class MainActivity : ComponentActivity() {
         if (!route.isNullOrBlank()) {
             launchTimerRoute.value = route
         }
+        if (intent?.getBooleanExtra(AppUpdateManager.EXTRA_OPEN_UPDATES, false) == true) {
+            openUpdatesFromNotif.value = true
+        }
     }
 }
 
@@ -246,28 +282,29 @@ private fun MyFitNavHost(
     vm: MainViewModel,
     initialAlarmDay: Int?,
     initialTimerRoute: String?,
+    openUpdatesSignal: Boolean,
     onConsumeAlarmDay: () -> Unit,
-    onConsumeTimerRoute: () -> Unit
+    onConsumeTimerRoute: () -> Unit,
+    onConsumeOpenUpdates: () -> Unit
 ) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     var pendingWorkoutDay by remember { mutableStateOf<Int?>(null) }
+    var showUpdatesDialog by remember { mutableStateOf(false) }
 
     val boxingState by vm.boxingState.collectAsStateWithLifecycle()
     val workoutState by vm.workoutTimerState.collectAsStateWithLifecycle()
+    val updateState by vm.updateState.collectAsStateWithLifecycle(initialValue = AppUpdateState())
     val context = LocalContext.current
 
-    // Prompt for POST_NOTIFICATIONS on Android 13+ when a timer starts so live countdown notifications always appear.
+    // Prompt for POST_NOTIFICATIONS on Android 13+ so live timers and app update alerts always appear.
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* Live foreground service keeps updating regardless */ }
+    ) { }
 
-    val anyTimerActive = (boxingState.phase != BoxingPhase.IDLE && boxingState.phase != BoxingPhase.COMPLETED) ||
-        (workoutState.phase != WorkoutTimerPhase.IDLE && workoutState.phase != WorkoutTimerPhase.COMPLETED)
-
-    LaunchedEffect(anyTimerActive) {
-        if (anyTimerActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
@@ -275,6 +312,14 @@ private fun MyFitNavHost(
             if (!granted) {
                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
+        }
+    }
+
+    LaunchedEffect(openUpdatesSignal) {
+        if (openUpdatesSignal) {
+            showUpdatesDialog = true
+            vm.markUpdatesSeen()
+            onConsumeOpenUpdates()
         }
     }
 
@@ -347,7 +392,7 @@ private fun MyFitNavHost(
         }
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding)) {
-            // Persistent Live Boxing Timer Banner at top of app when on another tab
+            // Live Boxing Timer Banner
             AnimatedVisibility(
                 visible = showBoxingBanner,
                 enter = expandVertically() + fadeIn(),
@@ -367,7 +412,7 @@ private fun MyFitNavHost(
                 )
             }
 
-            // Persistent Live Workout / Rest Timer Banner at top of app when on another tab
+            // Live Workout / Rest Timer Banner
             AnimatedVisibility(
                 visible = showWorkoutBanner,
                 enter = expandVertically() + fadeIn(),
@@ -387,6 +432,53 @@ private fun MyFitNavHost(
                     onTogglePause = vm::toggleWorkoutTimerPause,
                     onStop = vm::stopWorkoutTimer
                 )
+            }
+
+            // New App Update Banner when a higher version is released
+            AnimatedVisibility(
+                visible = updateState.hasUpdateAvailable && currentRoute == Route.Home.path,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                val rel = updateState.latestRelease
+                if (rel != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(FitGreen.copy(alpha = 0.14f))
+                            .border(1.dp, FitGreen.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            .clickable {
+                                showUpdatesDialog = true
+                                vm.markUpdatesSeen()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = FitGreen, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Update v${rel.versionName} Available",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = FitGreen
+                                )
+                                Text(
+                                    text = "Tap to see new features, bug fixes & update",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        FitPillBadge("UPDATE", color = FitOrange)
+                    }
+                }
             }
 
             Box(modifier = Modifier.weight(1f)) {
@@ -422,7 +514,13 @@ private fun MyFitNavHost(
                                     launchSingleTop = true
                                     restoreState = true
                                 }
-                            }
+                            },
+                            onOpenUpdates = {
+                                showUpdatesDialog = true
+                                vm.markUpdatesSeen()
+                                vm.checkForUpdates()
+                            },
+                            hasUnreadUpdates = updateState.hasUnreadNotification
                         )
                     }
 
@@ -438,26 +536,17 @@ private fun MyFitNavHost(
                         )
                     }
 
-                    composable(Route.Boxing.path) {
-                        BoxingScreen()
-                    }
-
-                    composable(Route.Progress.path) {
-                        ProgressScreen()
-                    }
-
+                    composable(Route.Boxing.path) { BoxingScreen() }
+                    composable(Route.Progress.path) { ProgressScreen() }
                     composable(Route.Profile.path) {
                         ProfileScreen(onOpenAlarms = { navController.navigate(Route.Alarms.path) })
                     }
-
                     composable(Route.Exercises.path) {
                         ExerciseLibraryScreen(onBack = { navController.popBackStack() })
                     }
-
                     composable(Route.Alarms.path) {
                         AlarmsScreen(onBack = { navController.popBackStack() })
                     }
-
                     composable(Route.Timer.path) { entry ->
                         val name = entry.arguments?.getString("name")
                         val sets = entry.arguments?.getString("sets")?.toIntOrNull()
@@ -473,6 +562,133 @@ private fun MyFitNavHost(
             }
         }
     }
+
+    if (showUpdatesDialog) {
+        UpdatesCenterDialog(
+            state = updateState,
+            onDismiss = { showUpdatesDialog = false },
+            onCheckNow = vm::checkForUpdates,
+            onDownloadUpdate = { url ->
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    context.startActivity(intent)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun UpdatesCenterDialog(
+    state: AppUpdateState,
+    onDismiss: () -> Unit,
+    onCheckNow: () -> Unit,
+    onDownloadUpdate: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = FitGreen)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Updates & What's New", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                }
+                if (state.isChecking) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = FitGreen, strokeWidth = 2.dp)
+                } else {
+                    IconButton(onClick = onCheckNow, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Check for updates", tint = FitOrange)
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .heightIn(max = 400.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Installed Version: v${state.currentVersionName} (build ${state.currentVersionCode})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                val latest = state.latestRelease
+                if (state.hasUpdateAvailable && latest != null) {
+                    FitCard(
+                        containerColor = FitGreen.copy(alpha = 0.12f),
+                        borderColor = FitGreen.copy(alpha = 0.45f)
+                    ) {
+                        FitPillBadge("NEW UPDATE • v${latest.versionName}", color = FitGreen)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = latest.releaseNotes.ifBlank { "New features and bug fixes available." },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        FitPrimaryButton(
+                            text = "Update Now",
+                            icon = Icons.Rounded.Download,
+                            containerColor = FitGreen,
+                            contentColor = Color.Black,
+                            onClick = { onDownloadUpdate(latest.downloadUrl) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                } else {
+                    FitCard {
+                        Text(
+                            text = "You're up to date!",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = FitGreen
+                        )
+                        Text(
+                            text = state.lastError
+                                ?: "You'll receive a notification automatically whenever new features or bug fixes are published.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (state.releaseHistory.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Release History", style = MaterialTheme.typography.labelLarge, color = FitOrange)
+                    state.releaseHistory.forEach { rel ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("v${rel.versionName}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text(rel.publishedAt?.take(10) ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(
+                                text = rel.releaseNotes.ifBlank { "Bug fixes and improvements." },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close", color = FitGreen) }
+        }
+    )
 }
 
 @Composable

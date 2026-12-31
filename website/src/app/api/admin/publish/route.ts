@@ -2,7 +2,9 @@ import fs from "fs";
 import path from "path";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
 import { createClient, isSecureCookieContext } from "@/utils/supabase/server";
+import { getSupabaseServerEnv } from "@/utils/supabase/serverEnv";
 import { getVerifiedEnvAdminFromCookies } from "@/utils/adminAuth";
 
 export async function POST(request: Request) {
@@ -33,42 +35,49 @@ export async function POST(request: Request) {
       file_size_bytes: Number(file_size_bytes || 0),
       release_notes: String(release_notes ?? "").trim(),
       is_latest: Boolean(mark_latest),
+      published_at: new Date().toISOString(),
     };
 
     // Option 1: Verified server-side bcrypt env admin session
     const envAdmin = await getVerifiedEnvAdminFromCookies();
     if (envAdmin) {
-      // If SUPABASE_SERVICE_ROLE_KEY is configured on server, write straight to Supabase DB.
-      const supaUrl = process.env.SUPABASE_URL;
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      // Use official supabase-js client (handles both sb_secret_* and legacy service_role JWTs).
+      const { url: supaUrl, secretKey: serviceKey } = getSupabaseServerEnv();
       if (supaUrl && serviceKey) {
-        if (releasePayload.is_latest) {
-          await fetch(`${supaUrl.replace(/\/$/, "")}/rest/v1/app_releases?is_latest=eq.true`, {
-            method: "PATCH",
-            headers: {
-              apikey: serviceKey,
-              Authorization: `Bearer ${serviceKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ is_latest: false }),
-          });
-        }
-        const dbRes = await fetch(`${supaUrl.replace(/\/$/, "")}/rest/v1/app_releases`, {
-          method: "POST",
-          headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-            "Content-Type": "application/json",
-            Prefer: "resolution=merge-duplicates,return=representation",
-          },
-          body: JSON.stringify(releasePayload),
+        const adminClient = createSupabaseAdminClient(supaUrl, serviceKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
         });
-        if (dbRes.ok) {
-          return NextResponse.json({ ok: true, release: await dbRes.json() });
+
+        if (releasePayload.is_latest) {
+          const { error: clearErr } = await adminClient
+            .from("app_releases")
+            .update({ is_latest: false })
+            .eq("is_latest", true);
+          if (clearErr) {
+            return NextResponse.json(
+              { error: `Failed to update previous latest release: ${clearErr.message}` },
+              { status: 500 }
+            );
+          }
         }
+
+        const { data: saved, error: saveErr } = await adminClient
+          .from("app_releases")
+          .upsert(releasePayload, { onConflict: "version_name" })
+          .select()
+          .single();
+
+        if (saveErr) {
+          return NextResponse.json(
+            { error: `Supabase publish failed: ${saveErr.message}` },
+            { status: 500 }
+          );
+        }
+
+        return NextResponse.json({ ok: true, release: saved, storage: "supabase" });
       }
 
-      // Otherwise update local public/releases.json atomically (self-hosted mode).
+      // Fallback only when no server secret key is configured (local self-hosted mode).
       const relFile = path.join(process.cwd(), "public", "releases.json");
       const current = JSON.parse(fs.readFileSync(relFile, "utf8"));
       const entry = {
@@ -94,7 +103,7 @@ export async function POST(request: Request) {
         const prev = [entry, ...(current.previousVersions ?? []).filter((v: { versionName: string }) => v.versionName !== entry.versionName)];
         fs.writeFileSync(relFile, JSON.stringify({ latest: current.latest, previousVersions: prev }, null, 2));
       }
-      return NextResponse.json({ ok: true, release: entry });
+      return NextResponse.json({ ok: true, release: entry, storage: "local" });
     }
 
     // Option 2: Verified Supabase Auth admin JWT

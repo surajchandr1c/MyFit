@@ -63,7 +63,7 @@ class AuthRepositoryImpl @Inject constructor(
             ensureUserSeeded(
                 userId = uid,
                 email = if (uid == AppConstants.GUEST_USER_ID) "guest@local.myfit" else "",
-                displayName = if (uid == AppConstants.GUEST_USER_ID) "Athlete" else "Athlete",
+                displayName = "Athlete",
                 isGuest = uid == AppConstants.GUEST_USER_ID
             )
         }
@@ -101,33 +101,75 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    private fun isRateLimitOrConfirmationIssue(error: AppResult.Error): Boolean {
+        val msg = error.message.lowercase()
+        return error.statusCode == 429 ||
+            "rate limit" in msg ||
+            "over_email_send_rate_limit" in msg ||
+            "email not confirmed" in msg ||
+            "unable to resolve host" in msg ||
+            "failed to connect" in msg ||
+            "timeout" in msg
+    }
+
+    private fun localUserIdFor(email: String): String =
+        "local_${UUID.nameUUIDFromBytes(email.trim().lowercase().toByteArray())}"
+
     override suspend fun signUp(email: String, password: String, displayName: String): AppResult<UserProfile> {
         ValidationUtils.validateAuthInput(email, password)?.let { return AppResult.Error(it) }
         val cleanEmail = email.trim().lowercase()
         val cleanName = displayName.trim().ifEmpty { cleanEmail.substringBefore("@") }
 
-        val userId: String
+        var userId: String? = null
+        var cloudUsed = false
+
         if (supabaseClient.isConfigured) {
             when (val res = supabaseClient.signUp(cleanEmail, password, cleanName)) {
-                is AppResult.Error -> return res
                 is AppResult.Success -> {
-                    userId = res.data.user?.id ?: return AppResult.Error("Account created. Please confirm your email to sign in.")
-                    sessionManager.accessToken = res.data.accessToken
-                    sessionManager.refreshToken = res.data.refreshToken
+                    val remoteId = res.data.user?.id
+                    val remoteToken = res.data.accessToken
+                    if (!remoteId.isNullOrBlank() && !remoteToken.isNullOrBlank()) {
+                        // Immediate cloud session (Confirm email disabled or auto-confirmed)
+                        userId = remoteId
+                        sessionManager.accessToken = remoteToken
+                        sessionManager.refreshToken = res.data.refreshToken
+                        cloudUsed = true
+                    } else if (!remoteId.isNullOrBlank()) {
+                        // Cloud account created awaiting confirmation email — let user start immediately locally!
+                        userId = remoteId
+                    }
+                }
+                is AppResult.Error -> {
+                    if (!isRateLimitOrConfirmationIssue(res)) {
+                        // If email already exists in cloud, try helpful message
+                        if (res.message.contains("already registered", ignoreCase = true) ||
+                            res.message.contains("already exists", ignoreCase = true)
+                        ) {
+                            return AppResult.Error("An account with this email already exists. Switch to Sign In.")
+                        }
+                        return res
+                    }
+                    // On 429 email rate limit or network outage, gracefully fall through to local bcrypt account
                 }
             }
-        } else {
+        }
+
+        if (userId == null) {
             if (sessionManager.hasLocalCredential(cleanEmail)) {
                 return AppResult.Error("An account with this email already exists. Switch to Sign In.")
             }
+            userId = localUserIdFor(cleanEmail)
+        }
+
+        // Always store a local bcrypt cost-12 hash so offline/rate-limited login never locks the user out.
+        if (!sessionManager.hasLocalCredential(cleanEmail)) {
             sessionManager.saveLocalCredential(cleanEmail, password)
-            userId = "local_${UUID.nameUUIDFromBytes(cleanEmail.toByteArray())}"
         }
 
         if (exerciseDao.countBuiltIn() == 0) {
             exerciseDao.insertAll(DefaultSeedData.builtInExercises())
         }
-        ensureUserSeeded(userId, cleanEmail, cleanName, isGuest = false)
+        ensureUserSeeded(userId, cleanEmail, cleanName, isGuest = !cloudUsed && !supabaseClient.isConfigured)
         sessionManager.setActiveSignedInUser(userId)
         val profile = userProfileDao.getProfile(userId)?.toDomain()
             ?: return AppResult.Error("Failed to initialize profile.")
@@ -138,24 +180,47 @@ class AuthRepositoryImpl @Inject constructor(
         ValidationUtils.validateAuthInput(email, password)?.let { return AppResult.Error(it) }
         val cleanEmail = email.trim().lowercase()
 
-        val userId: String
+        var userId: String? = null
+        var cloudError: AppResult.Error? = null
+
         if (supabaseClient.isConfigured) {
             when (val res = supabaseClient.signIn(cleanEmail, password)) {
-                is AppResult.Error -> return res
                 is AppResult.Success -> {
-                    userId = res.data.user?.id ?: return AppResult.Error("Sign-in succeeded but user ID was missing.")
-                    sessionManager.accessToken = res.data.accessToken
-                    sessionManager.refreshToken = res.data.refreshToken
+                    val remoteId = res.data.user?.id
+                    if (!remoteId.isNullOrBlank()) {
+                        userId = remoteId
+                        sessionManager.accessToken = res.data.accessToken
+                        sessionManager.refreshToken = res.data.refreshToken
+                        // Refresh local bcrypt hash cache for seamless offline login later
+                        sessionManager.saveLocalCredential(cleanEmail, password)
+                    } else {
+                        cloudError = AppResult.Error("Sign-in succeeded but user ID was missing.")
+                    }
+                }
+                is AppResult.Error -> {
+                    cloudError = res
                 }
             }
-        } else {
-            if (!sessionManager.hasLocalCredential(cleanEmail)) {
+        }
+
+        if (userId == null) {
+            if (sessionManager.hasLocalCredential(cleanEmail)) {
+                if (!sessionManager.verifyLocalCredential(cleanEmail, password)) {
+                    return AppResult.Error("Incorrect password. Please try again.")
+                }
+                userId = localUserIdFor(cleanEmail)
+            } else {
+                val err = cloudError
+                if (err != null) {
+                    val msg = if (isRateLimitOrConfirmationIssue(err)) {
+                        "Cloud email rate limit hit. Please tap Create Account to start right away offline."
+                    } else {
+                        err.message
+                    }
+                    return AppResult.Error(msg, statusCode = err.statusCode)
+                }
                 return AppResult.Error("No account found for this email. Tap Create Account to register.")
             }
-            if (!sessionManager.verifyLocalCredential(cleanEmail, password)) {
-                return AppResult.Error("Incorrect password. Please try again.")
-            }
-            userId = "local_${UUID.nameUUIDFromBytes(cleanEmail.toByteArray())}"
         }
 
         if (exerciseDao.countBuiltIn() == 0) {
@@ -193,7 +258,6 @@ class AuthRepositoryImpl @Inject constructor(
         if (supabaseClient.isConfigured && !token.isNullOrBlank()) {
             supabaseClient.signOut(token)
         }
-        // Preserve user's saved workouts/history/alarms in Room; just lock back to login page.
         sessionManager.clearAuthTokensAndSignOut()
         return AppResult.Success(Unit)
     }
@@ -248,7 +312,7 @@ class AuthRepositoryImpl @Inject constructor(
             return AppResult.Error("Cloud sync requires SUPABASE_URL and SUPABASE_ANON_KEY. All data is safely saved locally under your account.")
         }
         if (token.isNullOrBlank() || uid == AppConstants.GUEST_USER_ID) {
-            return AppResult.Error("Sign in with an account to sync progress to the cloud.")
+            return AppResult.Error("Sign in with a verified cloud account to sync progress online.")
         }
 
         val profile = userProfileDao.getProfile(uid)

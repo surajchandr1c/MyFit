@@ -108,10 +108,29 @@ class SupabaseClient @Inject constructor(
                     .get()
                     .build()
                 httpClient.newCall(req).execute().use { res ->
-                    if (!res.isSuccessful) return@use AppResult.Error("Failed to fetch release (${res.code}).")
+                    if (!res.isSuccessful) return@use AppResult.Error("Failed to fetch release (${res.code}).", statusCode = res.code)
                     val body = res.body?.string().orEmpty()
                     val list = json.decodeFromString<List<AppReleaseDto>>(body)
                     AppResult.Success(list.firstOrNull())
+                }
+            }.getOrElse { AppResult.Error(it.message ?: "Network error", it) }
+        }
+
+    suspend fun fetchRecentReleases(limit: Int = 10): AppResult<List<AppReleaseDto>> =
+        withContext(Dispatchers.IO) {
+            requireConfigured()?.let { return@withContext it }
+            runCatching {
+                val safeLimit = limit.coerceIn(1, 25)
+                val req = Request.Builder()
+                    .url("$baseUrl/rest/v1/app_releases?order=version_code.desc&limit=$safeLimit")
+                    .addHeader("apikey", anonKey)
+                    .get()
+                    .build()
+                httpClient.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) return@use AppResult.Error("Failed to fetch releases (${res.code}).", statusCode = res.code)
+                    val body = res.body?.string().orEmpty()
+                    val list = json.decodeFromString<List<AppReleaseDto>>(body)
+                    AppResult.Success(list)
                 }
             }.getOrElse { AppResult.Error(it.message ?: "Network error", it) }
         }
@@ -167,7 +186,7 @@ class SupabaseClient @Inject constructor(
                     AppResult.Success(parsed)
                 } else {
                     val err = parsed?.errorDescription ?: parsed?.msg ?: "Authentication failed (${res.code})."
-                    AppResult.Error(err)
+                    AppResult.Error(err, statusCode = res.code)
                 }
             }
         }.getOrElse { AppResult.Error(it.message ?: "Network error", it) }

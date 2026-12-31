@@ -20,15 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -253,7 +253,7 @@ fun ProfileScreen(
                             FitPrimaryButton(text = "Sign In / Register", onClick = { showAuthDialog = true }, modifier = Modifier.weight(1.2f))
                         } else {
                             OutlinedButton(onClick = viewModel::signOut, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Log Out")
                             }
@@ -300,7 +300,7 @@ fun ProfileScreen(
                 FitSectionHeader(title = "Sound System")
                 Spacer(Modifier.height(8.dp))
                 FitCard {
-                    SettingSwitch("Sound Effects", Icons.Rounded.VolumeUp, sound.soundEnabled) {
+                    SettingSwitch("Sound Effects", Icons.AutoMirrored.Rounded.VolumeUp, sound.soundEnabled) {
                         viewModel.updateSound(sound.copy(soundEnabled = it))
                     }
                     Spacer(Modifier.height(6.dp))
