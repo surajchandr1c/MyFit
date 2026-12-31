@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:fillColor="#181B1F" android:pathData="M20,0h80a20,20 0 0,1 20,20v80a20,20 0 0,1 -20,20h-80a20,20 0 0,1 -20,-20v-80a20,20 0 0,1 20,-20z" />
+    <!-- Abs & Core six-pack illustration -->
+    <path android:fillColor="#263029" android:pathData="M34,20h52v80h-52z" />
+    <path android:fillColor="#F97316" android:pathData="M42,30h15v14h-15zM63,30h15v14h-15zM42,49h15v14h-15zM63,49h15v14h-15zM42,68h15v14h-15zM63,68h15v14h-15z" />
+    <path android:strokeColor="#22C55E" android:strokeWidth="3" android:pathData="M30,24h60M30,96h60" android:fillColor="#00000000" />
+</vector>

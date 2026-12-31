@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.MyFitRoutine" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#FF0A0C0E</item>
+        <item name="android:statusBarColor">#FF0A0C0E</item>
+        <item name="android:navigationBarColor">#FF121518</item>
+    </style>
+</resources>

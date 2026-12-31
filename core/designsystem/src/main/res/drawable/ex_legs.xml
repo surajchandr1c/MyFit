@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:fillColor="#181B1F" android:pathData="M20,0h80a20,20 0 0,1 20,20v80a20,20 0 0,1 -20,20h-80a20,20 0 0,1 -20,-20v-80a20,20 0 0,1 20,-20z" />
+    <!-- Squat / Legs illustration -->
+    <path android:fillColor="#22C55E" android:pathData="M22,28h76v5h-76zM16,20h6v21h-6zM98,20h6v21h-6z" />
+    <path android:fillColor="#374151" android:pathData="M48,34h24v22h-24z" />
+    <path android:strokeColor="#F97316" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M50,56L36,78L46,96M70,56L84,78L74,96" android:fillColor="#00000000" />
+    <path android:fillColor="#22C55E" android:pathData="M60,16a7,7 0 1,0 0.01,0z" />
+</vector>

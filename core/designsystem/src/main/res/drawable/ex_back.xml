@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:fillColor="#181B1F" android:pathData="M20,0h80a20,20 0 0,1 20,20v80a20,20 0 0,1 -20,20h-80a20,20 0 0,1 -20,-20v-80a20,20 0 0,1 20,-20z" />
+    <!-- Pull-up bar / Back V-taper illustration -->
+    <path android:fillColor="#22C55E" android:pathData="M20,26h80v6h-80z" />
+    <path android:strokeColor="#9CA3AF" android:strokeWidth="4" android:pathData="M38,32L46,56M82,32L74,56" android:fillColor="#00000000" />
+    <path android:fillColor="#F97316" android:pathData="M44,54h32l-6,28h-20z" />
+    <path android:fillColor="#22C55E" android:pathData="M60,36a8,8 0 1,0 0.01,0z" />
+    <path android:strokeColor="#22C55E" android:strokeWidth="3" android:pathData="M38,94h44" android:fillColor="#00000000" />
+</vector>

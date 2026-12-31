@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:fillColor="#181B1F" android:pathData="M20,0h80a20,20 0 0,1 20,20v80a20,20 0 0,1 -20,20h-80a20,20 0 0,1 -20,-20v-80a20,20 0 0,1 20,-20z" />
+    <!-- Bench / Barbell Chest illustration -->
+    <path android:fillColor="#263029" android:pathData="M18,74h84v8h-84z" />
+    <path android:fillColor="#22C55E" android:pathData="M26,46h68v6h-68z" />
+    <path android:fillColor="#22C55E" android:pathData="M18,32h8v34h-8zM28,38h6v22h-6zM94,32h8v34h-8zM86,38h6v22h-6z" />
+    <path android:fillColor="#F97316" android:pathData="M48,66c0,-6 6,-10 12,-10s12,4 12,10v8h-24z" />
+    <path android:strokeColor="#22C55E" android:strokeWidth="3" android:pathData="M34,88h52" android:fillColor="#00000000" />
+</vector>

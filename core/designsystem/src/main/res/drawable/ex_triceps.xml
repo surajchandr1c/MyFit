@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:fillColor="#181B1F" android:pathData="M20,0h80a20,20 0 0,1 20,20v80a20,20 0 0,1 -20,20h-80a20,20 0 0,1 -20,-20v-80a20,20 0 0,1 20,-20z" />
+    <!-- Triceps dip / extension illustration -->
+    <path android:fillColor="#374151" android:pathData="M24,62h18v6h-18zM78,62h18v6h-18z" />
+    <path android:fillColor="#22C55E" android:pathData="M48,30h24v34h-24z" />
+    <path android:strokeColor="#F97316" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M48,36L32,62M72,36L88,62" android:fillColor="#00000000" />
+    <path android:fillColor="#22C55E" android:pathData="M46,72h10v22h-10zM64,72h10v22h-10z" />
+</vector>

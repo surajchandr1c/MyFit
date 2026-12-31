@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:fillColor="#181B1F" android:pathData="M20,0h80a20,20 0 0,1 20,20v80a20,20 0 0,1 -20,20h-80a20,20 0 0,1 -20,-20v-80a20,20 0 0,1 20,-20z" />
+    <!-- Calf raise illustration -->
+    <path android:fillColor="#374151" android:pathData="M28,90h64v10h-64z" />
+    <path android:fillColor="#22C55E" android:pathData="M42,24h14v32h-14zM64,24h14v32h-14z" />
+    <path android:fillColor="#F97316" android:pathData="M40,56c0,10 2,20 8,24c6,-4 8,-14 8,-24zM64,56c0,10 2,20 8,24c6,-4 8,-14 8,-24z" />
+    <path android:fillColor="#22C55E" android:pathData="M44,82h16v6h-16zM62,82h16v6h-16z" />
+</vector>

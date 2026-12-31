@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:fillColor="#181B1F" android:pathData="M20,0h80a20,20 0 0,1 20,20v80a20,20 0 0,1 -20,20h-80a20,20 0 0,1 -20,-20v-80a20,20 0 0,1 20,-20z" />
+    <!-- Overhead press / Shoulders illustration -->
+    <path android:fillColor="#22C55E" android:pathData="M22,28h16v10h-16zM82,28h16v10h-16z" />
+    <path android:strokeColor="#22C55E" android:strokeWidth="5" android:pathData="M30,38v22h16M90,38v22h-16" android:fillColor="#00000000" />
+    <path android:fillColor="#F97316" android:pathData="M38,54a10,10 0 1,0 0.01,0zM82,54a10,10 0 1,0 0.01,0z" />
+    <path android:fillColor="#374151" android:pathData="M46,56h28v32h-28z" />
+    <path android:fillColor="#22C55E" android:pathData="M60,36a9,9 0 1,0 0.01,0z" />
+</vector>
