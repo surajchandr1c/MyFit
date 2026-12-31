@@ -41,11 +41,23 @@ interface ExerciseDao {
     @Query("SELECT COUNT(*) FROM exercises WHERE ownerUserId IS NULL")
     suspend fun countBuiltIn(): Int
 
+    @Query("SELECT * FROM exercises WHERE ownerUserId IS NULL")
+    suspend fun getAllBuiltIn(): List<ExerciseEntity>
+
+    @Query("SELECT * FROM exercises")
+    suspend fun getAllExercises(): List<ExerciseEntity>
+
+    @Query("SELECT * FROM exercises WHERE muscleGroup = 'Chest'")
+    suspend fun getAllChestExercises(): List<ExerciseEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(exercises: List<ExerciseEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(exercise: ExerciseEntity)
+
+    @Query("DELETE FROM exercises WHERE id = :id AND ownerUserId IS NULL")
+    suspend fun deleteBuiltInById(id: String)
 
     @Query("DELETE FROM exercises WHERE id = :id AND ownerUserId = :userId AND isCustom = 1")
     suspend fun deleteCustom(userId: String, id: String)
@@ -100,6 +112,9 @@ interface WorkoutDao {
 
     @Query("UPDATE routine_exercises SET isCompletedToday = :completed, lastCompletedDate = :dateIso, updatedAt = :updatedAt WHERE userId = :userId AND id = :id")
     suspend fun setExerciseCompleted(userId: String, id: String, completed: Boolean, dateIso: String?, updatedAt: Long)
+
+    @Query("UPDATE routine_exercises SET exerciseId = :canonicalId WHERE exerciseId = :duplicateId")
+    suspend fun replaceExerciseIdReferences(duplicateId: String, canonicalId: String)
 
     @Query("DELETE FROM workout_days WHERE userId = :userId")
     suspend fun deleteAllDaysForUser(userId: String)

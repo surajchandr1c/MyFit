@@ -9,6 +9,7 @@ data class UserProfile(
     val isGuest: Boolean,
     val photoUri: String? = null,
     val age: Int? = null,
+    val gender: String? = null,
     val heightCm: Double? = null,
     val weightKg: Double? = null,
     val fitnessGoal: String = "Muscle Building",
@@ -236,6 +237,16 @@ data class AppRelease(
     val publishedAt: String? = null
 )
 
+@Serializable
+data class AppNotification(
+    val id: String,
+    val title: String,
+    val message: String,
+    val category: String = "announcement",
+    val targetType: String = "all",
+    val createdAt: String? = null
+)
+
 data class AppVersionInfo(
     val versionName: String,
     val versionCode: Int
@@ -246,6 +257,8 @@ data class AppUpdateState(
     val currentVersionCode: Int = 1,
     val latestRelease: AppRelease? = null,
     val releaseHistory: List<AppRelease> = emptyList(),
+    val notifications: List<AppNotification> = emptyList(),
+    val seenNotificationIds: Set<String> = emptySet(),
     val isChecking: Boolean = false,
     val lastError: String? = null,
     val lastSeenVersionCode: Int = 1
@@ -253,8 +266,11 @@ data class AppUpdateState(
     val hasUpdateAvailable: Boolean
         get() = latestRelease != null && latestRelease.versionCode > currentVersionCode
 
+    val hasUnreadAdminMessage: Boolean
+        get() = notifications.any { it.id !in seenNotificationIds }
+
     val hasUnreadNotification: Boolean
-        get() = latestRelease != null &&
+        get() = (latestRelease != null &&
             latestRelease.versionCode > currentVersionCode &&
-            latestRelease.versionCode > lastSeenVersionCode
+            latestRelease.versionCode > lastSeenVersionCode) || hasUnreadAdminMessage
 }

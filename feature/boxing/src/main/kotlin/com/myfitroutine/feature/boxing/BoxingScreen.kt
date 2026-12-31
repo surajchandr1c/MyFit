@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -160,9 +163,9 @@ fun BoxingScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("COMBAT TRAINING", style = MaterialTheme.typography.labelSmall, color = phaseAccent, fontWeight = FontWeight.Bold)
-                    Text("Boxing Round Timer", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("COMBAT TRAINING", style = MaterialTheme.typography.labelSmall, color = phaseAccent, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Boxing Round Timer", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Row {
                     IconButton(onClick = { viewModel.testBell() }) {
@@ -235,14 +238,18 @@ fun BoxingScreen(
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-2).sp
                         ),
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = "ROUND ${state.currentRound} OF ${state.config.rounds}",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -319,11 +326,11 @@ fun BoxingScreen(
                 Text("Current Configuration (${c.presetName})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    ConfigStat("Rounds", "${c.rounds}")
-                    ConfigStat("Round", TimeUtils.formatSeconds(c.roundSeconds))
-                    ConfigStat("Rest", TimeUtils.formatSeconds(c.restSeconds))
-                    ConfigStat("Prep", "${c.prepSeconds}s")
-                    ConfigStat("Warn", "${c.warningSeconds}s")
+                    ConfigStat("Rounds", "${c.rounds}", Modifier.weight(1f))
+                    ConfigStat("Round", TimeUtils.formatSeconds(c.roundSeconds), Modifier.weight(1f))
+                    ConfigStat("Rest", TimeUtils.formatSeconds(c.restSeconds), Modifier.weight(1f))
+                    ConfigStat("Prep", "${c.prepSeconds}s", Modifier.weight(1f))
+                    ConfigStat("Warn", "${c.warningSeconds}s", Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -338,6 +345,7 @@ fun BoxingScreen(
                     color = FitGreen
                 )
             }
+            Spacer(Modifier.height(12.dp))
         }
     }
 
@@ -354,10 +362,10 @@ fun BoxingScreen(
 }
 
 @Composable
-private fun ConfigStat(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = FitGreen)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ConfigStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = FitGreen, maxLines = 1, softWrap = false)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -380,7 +388,10 @@ private fun CustomBoxingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Configure Boxing Timer") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = rounds, onValueChange = { rounds = it }, label = { Text("Rounds") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(value = prepSec, onValueChange = { prepSec = it }, label = { Text("Prep (s)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
@@ -389,7 +400,7 @@ private fun CustomBoxingDialog(
                     OutlinedTextField(value = roundSec, onValueChange = { roundSec = it }, label = { Text("Round (s)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(value = restSec, onValueChange = { restSec = it }, label = { Text("Rest (s)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
                 }
-                OutlinedTextField(value = warnSec, onValueChange = { warnSec = it }, label = { Text("Final Warning (s)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                OutlinedTextField(value = warnSec, onValueChange = { warnSec = it }, label = { Text("Final Warning (s)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
                 ToggleRow("Auto-start next round", autoStart) { autoStart = it }
                 ToggleRow("Bell & warning sounds", sound) { sound = it }
                 ToggleRow("Vibration alerts", vibrate) { vibrate = it }
@@ -423,7 +434,7 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         Switch(
             checked = checked,

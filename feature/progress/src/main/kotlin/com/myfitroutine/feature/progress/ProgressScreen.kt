@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,9 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
@@ -48,6 +51,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -139,9 +144,15 @@ fun ProgressScreen(
                     }
                     Spacer(Modifier.width(16.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                        Text("${s?.weeklySessions ?: 0} / 6 Workouts This Week", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Monthly: ${s?.monthlySessions ?: 0} sessions", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Longest Streak: ${s?.longestStreakDays ?: 0} days", style = MaterialTheme.typography.bodyMedium, color = FitOrange)
+                        Text(
+                            "${s?.weeklySessions ?: 0} / 6 Workouts This Week",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text("Monthly: ${s?.monthlySessions ?: 0} sessions", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Longest Streak: ${s?.longestStreakDays ?: 0} days", style = MaterialTheme.typography.bodyMedium, color = FitOrange, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -194,7 +205,10 @@ fun ProgressScreen(
                 val completed = s?.completedDates ?: emptySet()
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     dates.chunked(7).forEach { week ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             week.forEach { d ->
                                 val iso = TimeUtils.formatDateIso(d)
                                 val hit = completed.contains(iso)
@@ -202,7 +216,8 @@ fun ProgressScreen(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .weight(1f)
+                                        .aspectRatio(1f)
                                         .clip(CircleShape)
                                         .background(
                                             when {
@@ -216,7 +231,9 @@ fun ProgressScreen(
                                         text = "${d.dayOfMonth}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (hit || isToday) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (hit) Color.Black else MaterialTheme.colorScheme.onSurface
+                                        color = if (hit) Color.Black else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -251,9 +268,9 @@ fun ProgressScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
-                                    Text("${entry.weightKg} kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = FitGreen)
-                                    Text(entry.dateIso + if (entry.note.isNotBlank()) " • ${entry.note}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${entry.weightKg} kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = FitGreen, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.dateIso + if (entry.note.isNotBlank()) " • ${entry.note}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 IconButton(onClick = { viewModel.deleteWeight(entry.id) }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -275,10 +292,11 @@ fun ProgressScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(pr.exerciseName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(pr.dateIso, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(pr.exerciseName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(pr.dateIso, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
+                        Spacer(Modifier.width(8.dp))
                         FitPillBadge(
                             text = if (pr.maxWeightKg > 0) "${pr.maxWeightKg} kg × ${pr.bestReps}" else "${pr.bestReps} reps",
                             color = FitOrange
@@ -308,10 +326,11 @@ fun ProgressScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(sess.workoutTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("${sess.dateIso} • ${sess.completedSets} sets • ${sess.totalVolumeKg.toInt()} kg", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(sess.workoutTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${sess.dateIso} • ${sess.completedSets} sets • ${sess.totalVolumeKg.toInt()} kg", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        Spacer(Modifier.width(8.dp))
                         FitPillBadge(
                             text = if (sess.syncedToCloud) "SYNCED" else "LOCAL",
                             color = if (sess.syncedToCloud) FitGreen else MaterialTheme.colorScheme.onSurfaceVariant
@@ -330,19 +349,24 @@ fun ProgressScreen(
             onDismissRequest = { showWeightDialog = false },
             title = { Text("Log Body Weight") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
                     OutlinedTextField(
                         value = weightText,
                         onValueChange = { weightText = it },
                         label = { Text("Weight (kg)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = noteText,
                         onValueChange = { noteText = it },
                         label = { Text("Note (optional)") },
-                        singleLine = true
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
@@ -398,11 +422,28 @@ private fun BarChart(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+        Row(modifier = Modifier.fillMaxWidth()) {
             bars.forEach { (label, value) ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$value", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (value > 0) barColor else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        "$value",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (value > 0) barColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

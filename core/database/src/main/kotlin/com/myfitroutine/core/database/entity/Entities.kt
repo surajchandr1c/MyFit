@@ -15,6 +15,7 @@ data class UserProfileEntity(
     val isGuest: Boolean,
     val photoUri: String?,
     val age: Int?,
+    val gender: String? = null,
     val heightCm: Double?,
     val weightKg: Double?,
     val fitnessGoal: String,

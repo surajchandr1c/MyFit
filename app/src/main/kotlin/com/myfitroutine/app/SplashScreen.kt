@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myfitroutine.core.designsystem.R as DesignR
@@ -141,6 +142,7 @@ fun MyFitSplashScreen(
                     letterSpacing = 1.5.sp
                 ),
                 color = Color.White,
+                maxLines = 1,
                 modifier = Modifier.graphicsLayer {
                     val p = nameProgress.value
                     alpha = p
@@ -173,6 +175,8 @@ fun MyFitSplashScreen(
                     fontWeight = FontWeight.SemiBold
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
                 modifier = Modifier.graphicsLayer {
                     alpha = taglineAlpha.value
                     translationY = (1f - taglineAlpha.value) * 16f

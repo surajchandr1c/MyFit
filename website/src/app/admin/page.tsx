@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, Lock, LogOut, ShieldCheck, UploadCloud } from "lucide-react";
+import { Bell, Eye, EyeOff, Lock, LogOut, ShieldCheck, UploadCloud } from "lucide-react";
 
 export default function AdminReleasePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -171,7 +171,24 @@ export default function AdminReleasePage() {
           {status && <p className="rounded-lg bg-charcoal p-3 text-xs text-fitorange">{status}</p>}
         </form>
       ) : (
-        <form onSubmit={handlePublish} className="mt-8 space-y-4 rounded-2xl border border-white/10 bg-surface p-6">
+        <div className="mt-8 space-y-5">
+          <Link
+            href="/admin/notifications"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-fitorange/35 bg-fitorange/10 p-4 transition hover:bg-fitorange/15"
+          >
+            <div className="flex items-center gap-3">
+              <Bell className="h-6 w-6 shrink-0 text-fitorange" />
+              <div>
+                <p className="text-sm font-extrabold text-white">Send User Notifications</p>
+                <p className="text-xs text-slate-300">
+                  Broadcast custom messages to all users or selected accounts
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 text-xs font-bold text-fitorange">Open →</span>
+          </Link>
+
+        <form onSubmit={handlePublish} className="space-y-4 rounded-2xl border border-white/10 bg-surface p-6">
           <p className="text-xs text-fitgreen">
             Signed in as: {userEmail} {isAdmin ? "• Admin Verified" : "• Read-only (Admin role required to publish)"}
           </p>
@@ -217,6 +234,7 @@ export default function AdminReleasePage() {
           </button>
           {status && <p className="rounded-lg bg-charcoal p-3 text-xs text-fitorange">{status}</p>}
         </form>
+        </div>
       )}
     </main>
   );

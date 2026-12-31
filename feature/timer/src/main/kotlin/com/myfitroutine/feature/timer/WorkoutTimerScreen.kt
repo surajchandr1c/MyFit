@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Pause
@@ -37,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -126,9 +129,9 @@ fun WorkoutTimerScreen(
         item {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-                Column {
-                    Text("WORKOUT TIMER", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold)
-                    Text(state.exerciseName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("WORKOUT TIMER", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(state.exerciseName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -154,23 +157,37 @@ fun WorkoutTimerScreen(
                     Text(
                         text = TimeUtils.formatMillis(state.remainingMillis),
                         style = MaterialTheme.typography.displayLarge.copy(fontSize = 62.sp, fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Text(
                         text = "SET ${state.currentSet} OF ${state.totalSets}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
             }
         }
 
-        // +/- time adjustment row
+        // +/- time adjustment row (scrollable so buttons never wrap or overflow on narrow phones)
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(-15, -5, +5, +15, +30).forEach { delta ->
-                    OutlinedButton(onClick = { viewModel.adjust(delta) }) {
-                        Text(if (delta > 0) "+${delta}s" else "${delta}s", color = if (delta > 0) FitGreen else FitOrange)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            ) {
+                items(listOf(-15, -5, +5, +15, +30)) { delta ->
+                    OutlinedButton(
+                        onClick = { viewModel.adjust(delta) },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (delta > 0) "+${delta}s" else "${delta}s",
+                            color = if (delta > 0) FitGreen else FitOrange,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -212,12 +229,15 @@ fun WorkoutTimerScreen(
             FitCard(modifier = Modifier.fillMaxWidth()) {
                 Text("Quick Rest Timer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(30, 60, 75, 90, 120).forEach { sec ->
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(listOf(30, 60, 75, 90, 120)) { sec ->
                         FilterChip(
                             selected = state.restDurationSeconds == sec && state.phase == WorkoutTimerPhase.REST,
                             onClick = { viewModel.startRest(sec) },
-                            label = { Text("${sec}s") }
+                            label = { Text("${sec}s", maxLines = 1) }
                         )
                     }
                 }
@@ -227,7 +247,7 @@ fun WorkoutTimerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Keep Screen Awake", style = MaterialTheme.typography.bodyLarge)
+                    Text("Keep Screen Awake", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Switch(
                         checked = state.keepScreenAwake,
                         onCheckedChange = viewModel::setKeepAwake,
@@ -235,6 +255,7 @@ fun WorkoutTimerScreen(
                     )
                 }
             }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

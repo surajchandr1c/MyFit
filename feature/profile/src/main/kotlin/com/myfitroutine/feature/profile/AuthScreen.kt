@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -97,10 +100,15 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun signUp(email: String, password: String, displayName: String) {
+    fun signUp(email: String, password: String, displayName: String, ageText: String) {
+        val parsedAge = ageText.trim().toIntOrNull()
+        if (parsedAge == null || parsedAge !in 10..120) {
+            _state.update { it.copy(error = "Enter a valid age between 10 and 120.") }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null, infoMessage = null) }
-            when (val res = authRepository.signUp(email, password, displayName)) {
+            when (val res = authRepository.signUp(email, password, displayName, parsedAge)) {
                 is AppResult.Success -> _state.update { it.copy(isLoading = false, error = null) }
                 is AppResult.Error -> _state.update { it.copy(isLoading = false, error = res.message) }
             }
@@ -131,6 +139,7 @@ fun AuthScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var isRegisterMode by remember { mutableStateOf(false) }
     var displayName by remember { mutableStateOf("") }
+    var ageText by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -147,6 +156,7 @@ fun AuthScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -217,6 +227,23 @@ fun AuthScreen(
                             onValueChange = { displayName = it },
                             label = { Text("Full Name") },
                             leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = FitGreen) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = authFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = ageText,
+                            onValueChange = { raw ->
+                                val digits = raw.filter { it.isDigit() }.take(3)
+                                ageText = digits
+                                viewModel.clearFeedback()
+                            },
+                            label = { Text("Age") },
+                            placeholder = { Text("e.g. 24") },
+                            leadingIcon = { Icon(Icons.Rounded.Cake, contentDescription = null, tint = FitGreen) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = authFieldColors(),
@@ -309,7 +336,7 @@ fun AuthScreen(
                         containerColor = FitGreen,
                         contentColor = Color.Black,
                         onClick = {
-                            if (isRegisterMode) viewModel.signUp(email, password, displayName)
+                            if (isRegisterMode) viewModel.signUp(email, password, displayName, ageText)
                             else viewModel.signIn(email, password)
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -337,9 +364,21 @@ fun AuthScreen(
                         "All workouts, progress & alarms save privately to your account on this device."
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
             }
+
+            Spacer(Modifier.height(22.dp))
+            Text(
+                text = "chandr1c",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -363,6 +402,8 @@ private fun ModeTab(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

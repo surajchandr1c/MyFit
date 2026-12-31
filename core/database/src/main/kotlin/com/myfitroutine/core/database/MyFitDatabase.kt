@@ -27,7 +27,7 @@ import com.myfitroutine.core.database.entity.WorkoutSessionEntity
         BodyWeightEntity::class,
         AlarmConfigEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class MyFitDatabase : RoomDatabase() {

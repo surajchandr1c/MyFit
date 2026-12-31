@@ -17,18 +17,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -56,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -63,6 +68,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.myfitroutine.core.common.AppConstants
 import com.myfitroutine.core.common.AppResult
+import com.myfitroutine.core.common.BmiUtils
+import com.myfitroutine.core.common.Gender
+import com.myfitroutine.core.common.HeightUnit
+import com.myfitroutine.core.common.WeightUnit
 import com.myfitroutine.core.designsystem.components.FitCard
 import com.myfitroutine.core.designsystem.components.FitPillBadge
 import com.myfitroutine.core.designsystem.components.FitPrimaryButton
@@ -76,6 +85,7 @@ import com.myfitroutine.domain.model.SoundCue
 import com.myfitroutine.domain.model.SoundSettings
 import com.myfitroutine.domain.model.UserProfile
 import com.myfitroutine.domain.repository.AuthRepository
+import com.myfitroutine.domain.repository.ProgressRepository
 import com.myfitroutine.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,17 +95,18 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 data class ProfileUiState(
     val profile: UserProfile? = null,
     val settings: AppSettings = AppSettings(),
-    val isCloudConfigured: Boolean = false,
     val message: String? = null
 )
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val authRepository: AuthRepository,
+    private val progressRepository: ProgressRepository,
     private val settingsRepository: SettingsRepository,
     private val soundManager: SoundManager
 ) : ViewModel() {
@@ -110,7 +121,6 @@ class ProfileViewModel @Inject constructor(
         ProfileUiState(
             profile = profile,
             settings = settings,
-            isCloudConfigured = authRepository.isCloudConfigured,
             message = msg
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProfileUiState())
@@ -122,8 +132,8 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun signUp(email: String, pass: String, name: String) = viewModelScope.launch {
-        when (val r = authRepository.signUp(email, pass, name)) {
+    fun signUp(email: String, pass: String, name: String, age: Int?) = viewModelScope.launch {
+        when (val r = authRepository.signUp(email, pass, name, age)) {
             is AppResult.Success -> message.value = "Welcome, ${r.data.displayName}! Default 6-day routine loaded."
             is AppResult.Error -> message.value = r.message
         }
@@ -141,9 +151,16 @@ class ProfileViewModel @Inject constructor(
         message.value = "Logged out. Your workout data is safely saved."
     }
 
-    fun updateProfile(profile: UserProfile) = viewModelScope.launch {
-        authRepository.updateProfile(profile)
-        message.value = "Profile updated."
+    fun updateProfile(profile: UserProfile, logWeightChange: Boolean = false) = viewModelScope.launch {
+        val rounded = profile.copy(
+            heightCm = profile.heightCm?.let { (it * 10.0).roundToInt() / 10.0 },
+            weightKg = profile.weightKg?.let { (it * 10.0).roundToInt() / 10.0 }
+        )
+        authRepository.updateProfile(rounded)
+        if (logWeightChange && rounded.weightKg != null && rounded.weightKg!! >= 20.0) {
+            progressRepository.logBodyWeight(rounded.weightKg!!, note = "Profile check-in")
+        }
+        message.value = "Profile & body metrics saved."
     }
 
     fun deleteAccount() = viewModelScope.launch {
@@ -151,15 +168,7 @@ class ProfileViewModel @Inject constructor(
         message.value = "Account and local data deleted."
     }
 
-    fun syncNow() = viewModelScope.launch {
-        when (val r = authRepository.syncToCloud()) {
-            is AppResult.Success -> message.value = r.data
-            is AppResult.Error -> message.value = r.message
-        }
-    }
-
     fun setDarkMode(enabled: Boolean) = viewModelScope.launch { settingsRepository.updateDarkMode(enabled) }
-    fun setCloudSync(enabled: Boolean) = viewModelScope.launch { settingsRepository.updateCloudSyncEnabled(enabled) }
     fun setDefaultRest(sec: Int) = viewModelScope.launch { settingsRepository.updateDefaultRestSeconds(sec) }
     fun updateSound(s: SoundSettings) = viewModelScope.launch { settingsRepository.updateSoundSettings(s) }
     fun testSound(cue: SoundCue) = soundManager.playCue(cue, forcePlay = true)
@@ -226,28 +235,38 @@ fun ProfileScreen(
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(profile?.displayName ?: "Athlete", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text(profile?.email ?: "guest@local.myfit", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(profile?.displayName ?: "Athlete", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(profile?.email ?: "guest@local.myfit", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FitPillBadge(
-                                    text = if (profile?.isGuest != false) "GUEST MODE" else "ACCOUNT",
-                                    color = if (profile?.isGuest != false) FitOrange else FitGreen
-                                )
-                                FitPillBadge(text = profile?.experienceLevel ?: "Intermediate", color = FitGreen)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FitPillBadge(
+                                        text = if (profile?.isGuest != false) "GUEST MODE" else "ACCOUNT",
+                                        color = if (profile?.isGuest != false) FitOrange else FitGreen
+                                    )
+                                }
+                                item {
+                                    FitPillBadge(text = profile?.experienceLevel ?: "Intermediate", color = FitGreen)
+                                }
                             }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
+                    val heightText = profile?.heightCm?.let {
+                        "${BmiUtils.formatHeight(it, HeightUnit.CM)} (${BmiUtils.formatHeight(it, HeightUnit.FT_IN)})"
+                    } ?: "—"
+                    val weightText = profile?.weightKg?.let {
+                        "${BmiUtils.formatWeight(it, WeightUnit.KG)} (${BmiUtils.formatWeight(it, WeightUnit.LBS)})"
+                    } ?: "—"
                     Text(
-                        text = "Goal: ${profile?.fitnessGoal ?: "Muscle Building"} • Age: ${profile?.age ?: "—"} • Height: ${profile?.heightCm?.let { "${it} cm" } ?: "—"} • Weight: ${profile?.weightKg?.let { "${it} kg" } ?: "—"}",
+                        text = "Goal: ${profile?.fitnessGoal ?: "Muscle Building"} • Age: ${profile?.age ?: "—"} • Gender: ${Gender.fromKey(profile?.gender)?.label ?: "—"}\nHeight: $heightText\nWeight: $weightText",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { showEditProfile = true }, modifier = Modifier.weight(1f)) {
-                            Text("Edit Profile")
+                            Text("Edit Profile", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (profile?.isGuest != false) {
                             FitPrimaryButton(text = "Sign In / Register", onClick = { showAuthDialog = true }, modifier = Modifier.weight(1.2f))
@@ -255,8 +274,35 @@ fun ProfileScreen(
                             OutlinedButton(onClick = viewModel::signOut, modifier = Modifier.weight(1f)) {
                                 Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Log Out")
+                                Text("Log Out", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                        }
+                    }
+                }
+            }
+
+            // BMI Summary Card
+            item {
+                val h = profile?.heightCm
+                val w = profile?.weightKg
+                val bmi = BmiUtils.calculateBmi(w, h)
+                if (bmi != null && h != null) {
+                    BmiResultCard(
+                        bmi = bmi,
+                        heightCm = h,
+                        gender = Gender.fromKey(profile?.gender),
+                        age = profile?.age
+                    )
+                } else {
+                    FitCard(onClick = { showEditProfile = true }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Straighten, contentDescription = null, tint = FitGreen)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Add Weight & Height", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Calculate your Body Mass Index (BMI) in kg/lbs & cm/ft-in", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("Add →", color = FitGreen, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -266,15 +312,16 @@ fun ProfileScreen(
             item {
                 FitCard(onClick = onOpenAlarms) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Rounded.Alarm, contentDescription = null, tint = FitOrange)
                             Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text("Smart Workout Alarms", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("Daily reminders, sounds, snooze & rest day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Smart Workout Alarms", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Daily reminders, sounds, snooze & rest day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        Text("Manage →", color = FitOrange, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Manage →", color = FitOrange, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -329,9 +376,10 @@ fun ProfileScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(cue.label, style = MaterialTheme.typography.bodyMedium)
-                                if (hasCustom) Text("Custom file selected", style = MaterialTheme.typography.labelSmall, color = FitOrange)
+                                Text(cue.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (hasCustom) Text("Custom file selected", style = MaterialTheme.typography.labelSmall, color = FitOrange, maxLines = 1)
                             }
+                            Spacer(Modifier.width(4.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { viewModel.testSound(cue) }, modifier = Modifier.size(34.dp)) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = "Test ${cue.label}", tint = FitGreen, modifier = Modifier.size(18.dp))
@@ -356,38 +404,13 @@ fun ProfileScreen(
                 }
             }
 
-            // Cloud Sync
-            item {
-                FitSectionHeader(title = "Cloud Backup & Sync")
-                Spacer(Modifier.height(8.dp))
-                FitCard {
-                    SettingSwitch("Auto Cloud Sync", Icons.Rounded.CloudSync, state.settings.cloudSyncEnabled, viewModel::setCloudSync)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = if (state.isCloudConfigured) {
-                            "Supabase cloud backend connected. Sync keeps your routines and progress backed up securely with RLS isolation."
-                        } else {
-                            "Running in full offline mode. Add SUPABASE_URL and SUPABASE_ANON_KEY in Gradle properties to enable cloud backup."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(onClick = viewModel::syncNow, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.CloudSync, contentDescription = null, tint = FitGreen)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Sync Now", color = FitGreen)
-                    }
-                }
-            }
-
-            // Privacy & Data Deletion
+            // Privacy & Data Deletion (Cloud Backup & Sync section removed per request; user data & progress stay saved)
             item {
                 FitCard {
                     Text("Privacy & Account Data", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "MyFit Routine v${AppConstants.APP_VERSION} • Local data is isolated per account. You can permanently delete your account and all stored workouts anytime.",
+                        "MyFit v${AppConstants.APP_VERSION} • All workouts, body metrics, weights, and progress are saved securely to your account. You can permanently delete your account and all stored data anytime.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -395,7 +418,7 @@ fun ProfileScreen(
                     TextButton(onClick = { showDeleteConfirm = true }) {
                         Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = FitRed)
                         Spacer(Modifier.width(6.dp))
-                        Text("Delete Account & All Data", color = FitRed)
+                        Text("Delete Account & All Data", color = FitRed, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(Modifier.height(20.dp))
@@ -409,7 +432,7 @@ fun ProfileScreen(
         AuthDialog(
             onDismiss = { showAuthDialog = false },
             onSignIn = { e, p -> viewModel.signIn(e, p); showAuthDialog = false },
-            onSignUp = { e, p, n -> viewModel.signUp(e, p, n); showAuthDialog = false },
+            onSignUp = { e, p, n, age -> viewModel.signUp(e, p, n, age); showAuthDialog = false },
             onReset = { e -> viewModel.sendPasswordReset(e) }
         )
     }
@@ -418,7 +441,10 @@ fun ProfileScreen(
         EditProfileDialog(
             initial = profile,
             onDismiss = { showEditProfile = false },
-            onSave = { viewModel.updateProfile(it); showEditProfile = false }
+            onSave = { updated, weightChanged ->
+                viewModel.updateProfile(updated, logWeightChange = weightChanged)
+                showEditProfile = false
+            }
         )
     }
 
@@ -450,11 +476,12 @@ private fun SettingSwitch(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
             Icon(icon, contentDescription = null, tint = FitGreen, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Spacer(Modifier.width(8.dp))
         Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = FitGreen))
     }
 }
@@ -463,11 +490,12 @@ private fun SettingSwitch(
 private fun AuthDialog(
     onDismiss: () -> Unit,
     onSignIn: (String, String) -> Unit,
-    onSignUp: (String, String, String) -> Unit,
+    onSignUp: (String, String, String, Int?) -> Unit,
     onReset: (String) -> Unit
 ) {
     var isRegister by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
+    var ageText by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
 
@@ -475,16 +503,27 @@ private fun AuthDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isRegister) "Create Account" else "Sign In") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !isRegister, onClick = { isRegister = false }, label = { Text("Login") })
                     FilterChip(selected = isRegister, onClick = { isRegister = true }, label = { Text("Register") })
                 }
                 if (isRegister) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Display Name") }, singleLine = true)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Display Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = ageText,
+                        onValueChange = { ageText = it.filter { ch -> ch.isDigit() }.take(3) },
+                        label = { Text("Age") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true)
-                OutlinedTextField(value = pass, onValueChange = { pass = it }, label = { Text("Password (6+ chars)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = pass, onValueChange = { pass = it }, label = { Text("Password (6+ chars)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (!isRegister) {
                     TextButton(onClick = { onReset(email) }) { Text("Forgot Password?", color = FitOrange) }
                 }
@@ -492,7 +531,7 @@ private fun AuthDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                if (isRegister) onSignUp(email, pass, name) else onSignIn(email, pass)
+                if (isRegister) onSignUp(email, pass, name, ageText.toIntOrNull()) else onSignIn(email, pass)
             }) { Text(if (isRegister) "Register" else "Sign In", color = FitGreen) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -503,51 +542,172 @@ private fun AuthDialog(
 private fun EditProfileDialog(
     initial: UserProfile,
     onDismiss: () -> Unit,
-    onSave: (UserProfile) -> Unit
+    onSave: (UserProfile, Boolean) -> Unit
 ) {
     var name by remember { mutableStateOf(initial.displayName) }
     var age by remember { mutableStateOf(initial.age?.toString() ?: "") }
-    var height by remember { mutableStateOf(initial.heightCm?.toString() ?: "") }
-    var weight by remember { mutableStateOf(initial.weightKg?.toString() ?: "") }
+    var gender by remember { mutableStateOf(Gender.fromKey(initial.gender)) }
+
+    var weightUnit by remember { mutableStateOf(WeightUnit.KG) }
+    var weightInput by remember { mutableStateOf(initial.weightKg?.let { String.format("%.1f", it) } ?: "") }
+
+    var heightUnit by remember { mutableStateOf(HeightUnit.CM) }
+    var cmInput by remember { mutableStateOf(initial.heightCm?.let { String.format("%.0f", it) } ?: "") }
+    var feetInput by remember {
+        mutableStateOf(initial.heightCm?.let { BmiUtils.cmToFeetInches(it).first.toString() } ?: "")
+    }
+    var inchesInput by remember {
+        mutableStateOf(initial.heightCm?.let { BmiUtils.cmToFeetInches(it).second.toString() } ?: "")
+    }
+
     var goal by remember { mutableStateOf(initial.fitnessGoal) }
     var level by remember { mutableStateOf(initial.experienceLevel) }
 
+    val parsedWeightKg = weightInput.toDoubleOrNull()?.let {
+        if (weightUnit == WeightUnit.KG) it else BmiUtils.lbsToKg(it)
+    }
+    val parsedHeightCm = if (heightUnit == HeightUnit.CM) {
+        cmInput.toDoubleOrNull()
+    } else {
+        val ft = feetInput.toIntOrNull()
+        val inch = inchesInput.toDoubleOrNull() ?: 0.0
+        if (ft != null && ft >= 0 && inch in 0.0..11.9) BmiUtils.feetInchesToCm(ft, inch) else null
+    }
+    val liveBmi = BmiUtils.calculateBmi(parsedWeightKg, parsedHeightCm)
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Profile") },
+        title = { Text("Edit Profile & Body Metrics") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = age, onValueChange = { age = it }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
-                    OutlinedTextField(value = height, onValueChange = { height = it }, label = { Text("Height cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = age, onValueChange = { age = it }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+
+                // Gender selector
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Gender", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(Gender.entries) { g ->
+                            FilterChip(
+                                selected = gender == g,
+                                onClick = { gender = g },
+                                label = { Text(g.label, maxLines = 1) }
+                            )
+                        }
+                    }
                 }
-                OutlinedTextField(value = weight, onValueChange = { weight = it }, label = { Text("Weight kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+
+                // Weight with kg / lbs toggle
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Weight", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    UnitToggleRow(
+                        options = listOf(WeightUnit.KG.label, WeightUnit.LBS.label),
+                        selectedIndex = if (weightUnit == WeightUnit.KG) 0 else 1,
+                        onSelect = { idx ->
+                            val next = if (idx == 0) WeightUnit.KG else WeightUnit.LBS
+                            if (next != weightUnit) {
+                                weightInput.toDoubleOrNull()?.let { v ->
+                                    if (v > 0) weightInput = String.format("%.1f", if (next == WeightUnit.LBS) BmiUtils.kgToLbs(v) else BmiUtils.lbsToKg(v))
+                                }
+                                weightUnit = next
+                            }
+                        }
+                    )
+                }
+                OutlinedTextField(
+                    value = weightInput,
+                    onValueChange = { weightInput = it },
+                    label = { Text(if (weightUnit == WeightUnit.KG) "Weight (kg)" else "Weight (lbs)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Height with cm / ft-in toggle
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Height", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    UnitToggleRow(
+                        options = listOf(HeightUnit.CM.label, HeightUnit.FT_IN.label),
+                        selectedIndex = if (heightUnit == HeightUnit.CM) 0 else 1,
+                        onSelect = { idx ->
+                            val next = if (idx == 0) HeightUnit.CM else HeightUnit.FT_IN
+                            if (next != heightUnit) {
+                                if (next == HeightUnit.FT_IN) {
+                                    cmInput.toDoubleOrNull()?.let { cm ->
+                                        if (cm > 0) {
+                                            val (ft, inch) = BmiUtils.cmToFeetInches(cm)
+                                            feetInput = ft.toString()
+                                            inchesInput = inch.toString()
+                                        }
+                                    }
+                                } else {
+                                    val ft = feetInput.toIntOrNull()
+                                    val inch = inchesInput.toDoubleOrNull() ?: 0.0
+                                    if (ft != null && ft > 0) cmInput = String.format("%.0f", BmiUtils.feetInchesToCm(ft, inch))
+                                }
+                                heightUnit = next
+                            }
+                        }
+                    )
+                }
+                if (heightUnit == HeightUnit.CM) {
+                    OutlinedTextField(
+                        value = cmInput,
+                        onValueChange = { cmInput = it },
+                        label = { Text("Height (cm)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = feetInput, onValueChange = { feetInput = it }, label = { Text("ft") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = inchesInput, onValueChange = { inchesInput = it }, label = { Text("in") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                }
+
+                if (liveBmi != null) {
+                    val eval = BmiUtils.evaluateForGender(liveBmi, gender, age.toIntOrNull())
+                    Text(
+                        text = "Live BMI: ${String.format("%.1f", liveBmi)} • ${eval.verdictBadge} (${eval.category.label})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = bmiCategoryColor(eval.category)
+                    )
+                }
+
                 Text("Fitness Goal", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Muscle Building", "Fat Loss", "Strength").forEach { g ->
-                        FilterChip(selected = goal == g, onClick = { goal = g }, label = { Text(g.substringBefore(" ")) })
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("Muscle Building", "Fat Loss", "Strength")) { g ->
+                        FilterChip(selected = goal == g, onClick = { goal = g }, label = { Text(g.substringBefore(" "), maxLines = 1) })
                     }
                 }
                 Text("Experience", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Beginner", "Intermediate", "Advanced").forEach { l ->
-                        FilterChip(selected = level == l, onClick = { level = l }, label = { Text(l) })
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("Beginner", "Intermediate", "Advanced")) { l ->
+                        FilterChip(selected = level == l, onClick = { level = l }, label = { Text(l, maxLines = 1) })
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = {
+                val weightChanged = parsedWeightKg != null && parsedWeightKg != initial.weightKg
                 onSave(
                     initial.copy(
                         displayName = name.trim().ifEmpty { initial.displayName },
                         age = age.toIntOrNull(),
-                        heightCm = height.toDoubleOrNull(),
-                        weightKg = weight.toDoubleOrNull(),
+                        gender = gender?.key ?: initial.gender,
+                        heightCm = parsedHeightCm ?: initial.heightCm,
+                        weightKg = parsedWeightKg ?: initial.weightKg,
                         fitnessGoal = goal,
                         experienceLevel = level
-                    )
+                    ),
+                    weightChanged
                 )
             }) { Text("Save", color = FitGreen) }
         },

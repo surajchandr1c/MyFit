@@ -67,3 +67,13 @@ data class AppReleaseDto(
     @SerialName("is_latest") val isLatest: Boolean = false,
     @SerialName("published_at") val publishedAt: String? = null
 )
+
+@Serializable
+data class AppNotificationDto(
+    val id: String,
+    val title: String,
+    val message: String,
+    val category: String = "announcement",
+    @SerialName("target_type") val targetType: String = "all",
+    @SerialName("created_at") val createdAt: String? = null
+)

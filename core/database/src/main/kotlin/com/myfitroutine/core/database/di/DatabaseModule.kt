@@ -2,6 +2,8 @@ package com.myfitroutine.core.database.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.myfitroutine.core.database.MyFitDatabase
 import com.myfitroutine.core.database.dao.AlarmDao
 import com.myfitroutine.core.database.dao.ExerciseDao
@@ -19,6 +21,12 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
 
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE user_profiles ADD COLUMN gender TEXT")
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MyFitDatabase =
@@ -26,7 +34,10 @@ object DatabaseModule {
             context,
             MyFitDatabase::class.java,
             "myfit_routine.db"
-        ).fallbackToDestructiveMigration().build()
+        )
+            .addMigrations(MIGRATION_1_2)
+            .fallbackToDestructiveMigration()
+            .build()
 
     @Provides fun provideUserProfileDao(db: MyFitDatabase): UserProfileDao = db.userProfileDao()
     @Provides fun provideExerciseDao(db: MyFitDatabase): ExerciseDao = db.exerciseDao()

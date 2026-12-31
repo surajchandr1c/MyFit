@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -49,11 +51,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.myfitroutine.core.common.BackExerciseMatcher
+import com.myfitroutine.core.common.ChestExerciseMatcher
+import com.myfitroutine.core.common.LibraryCategoryIndex
+import com.myfitroutine.core.common.ShoulderExerciseMatcher
 import com.myfitroutine.core.common.TimeUtils
 import com.myfitroutine.core.designsystem.components.FitCard
 import com.myfitroutine.core.designsystem.components.FitPillBadge
@@ -96,9 +103,36 @@ class ExerciseLibraryViewModel @Inject constructor(
         exerciseRepository.observeExercises(),
         message
     ) { q, cat, all, msg ->
-        val filtered = all.filter { ex ->
-            (cat == "All" || ex.muscleGroup.equals(cat, ignoreCase = true)) &&
-                (q.isBlank() || ex.name.contains(q, ignoreCase = true) || ex.equipment.contains(q, ignoreCase = true))
+        // Deduplicate Chest, Back & Shoulders canonically while preserving user custom exercises
+        val deduped = all.groupBy { ex ->
+            when {
+                ex.muscleGroup.equals("Chest", ignoreCase = true) && !ex.isCustom ->
+                    "chest_${ChestExerciseMatcher.canonicalKey(ex.name)}"
+                cat.equals("Shoulders", ignoreCase = true) &&
+                    ShoulderExerciseMatcher.isAssociatedWithShoulders(ex.id, ex.muscleGroup) && !ex.isCustom ->
+                    "sh_${ShoulderExerciseMatcher.canonicalKey(ex.name)}"
+                BackExerciseMatcher.isAssociatedWithBack(ex.id, ex.muscleGroup) && !ex.isCustom ->
+                    "back_${BackExerciseMatcher.canonicalKey(ex.name)}"
+                ex.muscleGroup.equals("Shoulders", ignoreCase = true) && !ex.isCustom ->
+                    "sh_${ShoulderExerciseMatcher.canonicalKey(ex.name)}"
+                else -> "id_${ex.id}"
+            }
+        }.values.map { group ->
+            group.firstOrNull { !it.isCustom } ?: group.first()
+        }
+
+        val filtered = deduped.filter { ex ->
+            val catMatch = LibraryCategoryIndex.isAssociatedWithCategory(ex.id, ex.muscleGroup, cat)
+            val queryMatch = when {
+                ex.muscleGroup.equals("Chest", ignoreCase = true) ->
+                    ChestExerciseMatcher.matchesChestQuery(ex.id, ex.name, ex.equipment, q)
+                cat.equals("Shoulders", ignoreCase = true) || ex.muscleGroup.equals("Shoulders", ignoreCase = true) ->
+                    ShoulderExerciseMatcher.matchesShoulderQuery(ex.id, ex.name, ex.equipment, q)
+                cat.equals("Back", ignoreCase = true) || ex.muscleGroup.equals("Back", ignoreCase = true) ->
+                    BackExerciseMatcher.matchesBackQuery(ex.id, ex.name, ex.equipment, q)
+                else -> q.isBlank() || ex.name.contains(q, ignoreCase = true) || ex.equipment.contains(q, ignoreCase = true)
+            }
+            catMatch && queryMatch
         }
         ExerciseLibraryUiState(q, cat, filtered, msg)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ExerciseLibraryUiState())
@@ -163,7 +197,10 @@ fun ExerciseLibraryScreen(
                 Text(
                     text = "Exercise Library",
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -198,12 +235,32 @@ fun ExerciseLibraryScreen(
 
             Spacer(Modifier.height(8.dp))
 
+            Text(
+                text = if (state.selectedCategory == "All") {
+                    "${state.exercises.size} unique exercises"
+                } else {
+                    "${state.exercises.size} ${state.selectedCategory} exercises"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(state.exercises, key = { it.id }) { ex ->
+                    val regionBadge = when {
+                        ex.muscleGroup.equals("Chest", ignoreCase = true) ->
+                            ChestExerciseMatcher.targetRegionFor(ex.id, ex.name)?.replace(" & Overall Chest", "")?.replace(" Chest", "")
+                        state.selectedCategory.equals("Shoulders", ignoreCase = true) || ex.muscleGroup.equals("Shoulders", ignoreCase = true) ->
+                            ShoulderExerciseMatcher.targetRegionFor(ex.id, ex.name)
+                        state.selectedCategory.equals("Back", ignoreCase = true) || ex.muscleGroup.equals("Back", ignoreCase = true) ->
+                            BackExerciseMatcher.targetRegionFor(ex.id, ex.name)
+                        else -> null
+                    }
                     FitCard(onClick = { selectedDetail = ex }, contentPadding = PaddingValues(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
@@ -215,11 +272,39 @@ fun ExerciseLibraryScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(ex.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = ex.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
                                     if (ex.isCustom) FitPillBadge("CUSTOM", color = FitOrange)
                                 }
-                                Text("${ex.muscleGroup} • ${ex.difficulty} • ${ex.equipment}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Rec: ${ex.recommendedSetsReps}", style = MaterialTheme.typography.labelSmall, color = FitGreen)
+                                Text(
+                                    "${ex.muscleGroup} • ${ex.difficulty} • ${ex.equipment}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("Rec: ${ex.recommendedSetsReps}", style = MaterialTheme.typography.labelSmall, color = FitGreen, maxLines = 1)
+                                    if (regionBadge != null) {
+                                        Text(
+                                            text = regionBadge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = FitOrange,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
+                                }
                             }
                             if (ex.isCustom) {
                                 IconButton(onClick = { editingCustom = ex }) {
@@ -254,7 +339,19 @@ fun ExerciseLibraryScreen(
             onDismissRequest = { selectedDetail = null },
             title = { Text(ex.name, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val detailRegion = when {
+                    ex.muscleGroup.equals("Chest", ignoreCase = true) ->
+                        ChestExerciseMatcher.targetRegionFor(ex.id, ex.name)
+                    state.selectedCategory.equals("Shoulders", ignoreCase = true) || ex.muscleGroup.equals("Shoulders", ignoreCase = true) ->
+                        ShoulderExerciseMatcher.targetRegionFor(ex.id, ex.name)
+                    state.selectedCategory.equals("Back", ignoreCase = true) || ex.muscleGroup.equals("Back", ignoreCase = true) ->
+                        BackExerciseMatcher.targetRegionFor(ex.id, ex.name)
+                    else -> null
+                }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Image(
                             painter = painterResource(id = muscleDrawableRes(ex.muscleGroup)),
@@ -262,11 +359,14 @@ fun ExerciseLibraryScreen(
                             modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)),
                             contentScale = ContentScale.Crop
                         )
-                        Column {
-                            FitPillBadge("${ex.muscleGroup} • ${ex.difficulty}", color = FitOrange)
+                        Column(modifier = Modifier.weight(1f)) {
+                            FitPillBadge(
+                                if (detailRegion != null) "$detailRegion • ${ex.difficulty}" else "${ex.muscleGroup} • ${ex.difficulty}",
+                                color = FitOrange
+                            )
                             Spacer(Modifier.height(4.dp))
-                            Text("Equipment: ${ex.equipment}", style = MaterialTheme.typography.bodyMedium)
-                            Text("Sets/Reps: ${ex.recommendedSetsReps}", style = MaterialTheme.typography.labelMedium, color = FitGreen)
+                            Text("Equipment: ${ex.equipment}", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("Sets/Reps: ${ex.recommendedSetsReps}", style = MaterialTheme.typography.labelMedium, color = FitGreen, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Text("Instructions", style = MaterialTheme.typography.labelLarge, color = FitGreen)
@@ -338,17 +438,20 @@ private fun CustomExerciseDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Create Custom Exercise" else "Edit Custom Exercise") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Exercise Name") }, singleLine = true)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Exercise Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(Exercise.ALL_CATEGORIES) { cat ->
-                        FilterChip(selected = muscle == cat, onClick = { muscle = cat }, label = { Text(cat) })
+                        FilterChip(selected = muscle == cat, onClick = { muscle = cat }, label = { Text(cat, maxLines = 1) })
                     }
                 }
-                OutlinedTextField(value = equipment, onValueChange = { equipment = it }, label = { Text("Equipment") }, singleLine = true)
-                OutlinedTextField(value = rec, onValueChange = { rec = it }, label = { Text("Sets & Reps") }, singleLine = true)
-                OutlinedTextField(value = instructions, onValueChange = { instructions = it }, label = { Text("Instructions") }, maxLines = 3)
-                OutlinedTextField(value = mistakes, onValueChange = { mistakes = it }, label = { Text("Common Mistakes") }, maxLines = 2)
+                OutlinedTextField(value = equipment, onValueChange = { equipment = it }, label = { Text("Equipment") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = rec, onValueChange = { rec = it }, label = { Text("Sets & Reps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = instructions, onValueChange = { instructions = it }, label = { Text("Instructions") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = mistakes, onValueChange = { mistakes = it }, label = { Text("Common Mistakes") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) {
                         Icon(Icons.Rounded.Delete, contentDescription = null, tint = FitRed)

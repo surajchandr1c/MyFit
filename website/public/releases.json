@@ -3,9 +3,9 @@
                    "versionName":  "1.0.0",
                    "versionCode":  1,
                    "releaseDate":  "2026-12-31",
-                   "fileSizeLabel":  "3.42 MB",
-                   "fileSizeBytes":  3587648,
-                   "sha256":  "c0889e25b0a470157129ae969866da3e28a5dd60d85b3d9874a24376c1a84bf2",
+                   "fileSizeLabel":  "3.55 MB",
+                   "fileSizeBytes":  3719259,
+                   "sha256":  "9fc6bd797c2f49565c791771537fbe4ee7935cc61704a1ea6c70d164270905ae",
                    "downloadUrl":  "/downloads/myfit-routine-v1.0.0.apk",
                    "minAndroid":  "Android 8.0 (API 26)+",
                    "changelog":  [
@@ -19,7 +19,17 @@
                                      "Smart per-day alarm reminders with snooze, dismiss, reboot \u0026 time-change recovery",
                                      "Full 10-category Exercise Library with custom exercise CRUD",
                                      "Offline-first Room database with optional Supabase cloud backup \u0026 RLS isolation",
-                                     "In-app Updates \u0026 What\u0027s New notification center with automatic 12h update checks and Update Now alerts"
+                                     "In-app Updates \u0026 What\u0027s New notification center with automatic 12h update checks and Update Now alerts",
+                                     "Post-login Body Metrics \u0026 BMI setup (kg/lbs \u0026 cm/ft-in) with live BMI gauge and progress tracking",
+                                     "Interactive dual concentric radial arc alarm time picker with spin animation, haptics \u0026 multi-day Repeat",
+                                     "Full 6-day workout editing (rename day plans, toggle rest day, create custom exercises) \u0026 Reset-to-Default controls",
+                                     "Expanded Chest library to 19 unique exercises (14 new + 5 preserved) with strict duplicate prevention \u0026 alias search",
+                                     "Gender selection (Male/Female) before body metrics with gender-aware BMI verdict and estimated body fat %",
+                                     "Expanded Back library to 37 unique exercises (29 new + 6 existing + 2 reused cross-category) with duplicate prevention",
+                                     "Expanded Shoulder library to 50 unique exercises (39 new + 5 existing + 6 reused from Back) with duplicate prevention",
+                                     "Complete 379-exercise library across all 10 tabs (Chest 19, Back 37, Shoulders 50, Biceps 35, Triceps 37, Legs 70, Glutes 38, Calves 20, Abs \u0026 Core 60, Cardio 40) with zero duplicates",
+                                     "Admin broadcast \u0026 targeted custom user notifications (/admin/notifications) with in-app Messages \u0026 Announcements center",
+                                     "Full phone UI/UX polish: fixed text overflow, clipping, badge collisions, scrollable dialogs \u0026 chip rows across all screens"
                                  ]
                },
     "previousVersions":  [
